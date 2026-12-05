@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import nse500_rs_rating as m  # noqa: E402
 import ui  # noqa: E402
+import shell  # noqa: E402  (top bar, hero, panels: the refreshed look)
 # --- FUNDAMENTALS PANEL START (rollback-safe) ---
 import fundamentals_panel as fp  # noqa: E402
 # --- FUNDAMENTALS PANEL END ---
@@ -48,7 +49,8 @@ CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
 LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_CR:.0f} crore"
 
-st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
+st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide",
+                   initial_sidebar_state="collapsed")
 
 # Inject a stylesheet early so loading messages are themed too. The user-selected
 # font and density are restored from session state and controls appear in Settings.
@@ -59,12 +61,14 @@ ui.inject_css(font)
 # ---------------- Page skeleton ----------------
 # Containers are created in the order they appear on the page and filled later, so the filter
 # widgets can run before the stat cards are counted while the layout stays top-to-bottom.
+OVERVIEW_SCREEN = "All Scans Overview"
+slot_topbar = st.container(key="topbar")          # sticky bar: brand, menus, search, theme
 slot_notice = st.container()
-slot_header = st.container()
-slot_pills = st.container()
-slot_stats = st.container()
+slot_back = st.container()
 slot_tabs = st.container()
-slot_view = st.container()
+# The overview page is a plain canvas; every other screen sits inside one rounded panel.
+_screen_hint = st.session_state.get("screen_tab") or st.session_state.get("_last_screen_tab") or OVERVIEW_SCREEN
+slot_view = st.container(key="panel_plain" if _screen_hint == OVERVIEW_SCREEN else "panel_view")
 with slot_view:
     with st.container(key="view-row"):
         v_title, v_view, v_columns = st.columns([5.4, 1.8, 1.9], gap="small", vertical_alignment="center")
@@ -78,7 +82,7 @@ def _popover(container, label, **kwargs):
     try:
         return container.popover(label, width="stretch", **kwargs)
     except TypeError:
-        return container.popover(label, use_container_width=True, **kwargs)
+        return container.popover(label, use_container_width=True, **kwargs)  # very old Streamlit only
 
 
 def _open_stock_search():
@@ -311,6 +315,7 @@ if remote_data_error is not None:
                "Showing the deployed local copy if available.")
 
 n_liquid = int(result["Liquid"].sum())
+scan_fetched_at = fetched_at          # the MF Inflow screen reuses the name `fetched_at` for its own fetch time
 market_context = m.market_breadth(result)
 
 def reload_latest_data():
@@ -326,29 +331,36 @@ def reload_latest_data():
     st.rerun()
 
 
-with slot_header:
-    with st.container(key="top-controls"):
-        head_theme, head_right = st.columns([1, 7], gap="small", vertical_alignment="center")
-        with head_theme:
-            with st.container(key="theme-toggle"):
-                _theme_label = lambda value: "☀️" if value == "light" else "🌙"
-                try:
-                    st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
-                                         key="appearance_theme", label_visibility="collapsed",
-                                         help="Switch the whole app between light and dark theme")
-                except (TypeError, AttributeError):  # older Streamlit versions
-                    st.radio("Theme", ["light", "dark"], format_func=_theme_label,
-                             key="appearance_theme", horizontal=True, label_visibility="collapsed")
-        with head_right:
-            _names = result["Company Name"].fillna("").astype(str)
-            search_labels = sorted(f"{sym} · {name}" if name else str(sym)
-                                   for sym, name in zip(result["Symbol"].astype(str), _names))
-            st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
-                         key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
-with slot_pills:
-    ui.pills([f"<b>As of</b> {as_of:%d %b %Y}", f"<b>Updated</b> {fetched_at:%d %b, %H:%M} IST",
-              f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
-              f"<b>Market breadth</b> {market_context['market_state']}"])
+with slot_topbar:
+    (t_brand, t_scans, t_lists, t_research, t_settings,
+     t_search, t_live, t_theme) = st.columns([2.35, 1.3, 1.75, 1.6, 1.2, 3.4, 1.3, 0.95],
+                                             gap="small", vertical_alignment="center")
+with t_brand:
+    st.html(shell.brand())
+with t_scans:
+    nav_scans_slot = st.container()                # menus are filled once the scan counts exist
+with t_lists:
+    nav_lists_slot = st.container()
+with t_research:
+    nav_research_slot = st.container()
+with t_search:
+    _names = result["Company Name"].fillna("").astype(str)
+    search_labels = sorted(f"{sym} · {name}" if name else str(sym)
+                           for sym, name in zip(result["Symbol"].astype(str), _names))
+    st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock — symbol or company…",
+                 key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
+with t_live:
+    st.html(shell.live_pill(f"Data to {as_of:%d %b}"))
+with t_theme:
+    with st.container(key="theme-toggle"):
+        _theme_label = lambda value: "☀️" if value == "light" else "🌙"
+        try:
+            st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
+                                 key="appearance_theme", label_visibility="collapsed",
+                                 help="Switch the whole app between light and dark theme")
+        except (TypeError, AttributeError):  # older Streamlit versions
+            st.radio("Theme", ["light", "dark"], format_func=_theme_label,
+                     key="appearance_theme", horizontal=True, label_visibility="collapsed")
 age_days = (datetime.now(IST).date() - as_of.date()).days
 if mode == "saved" and age_days > 4:
     with slot_notice:
@@ -358,28 +370,47 @@ if mode == "saved" and age_days > 4:
 # ---------------- Appearance, grouped sidebar and filters ----------------
 custom_rules = []
 if st.session_state.get("screen_tab") is None:
-    st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
+    st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
+st.session_state.setdefault("menu_n", 0)          # bumping it remounts the menus, which closes them
 
-SIDEBAR_SCREEN_GROUPS = (
-    ("Screens · Scans", (
-        ("Top Picks", "★"), ("Momentum Leader", "↗"), ("Trend Template", "✓"),
-        ("VCP Setup", ""), ("Darvas Box", "▣"), ("Entry Candidates", ""),
-        ("Volume Breakout", "↥"), ("Stage 1 Bases", ""), ("RS Blue Dot", "●"),
+# (menu key, button label, screens). The same screen keys feed the hidden tab strip.
+MENU_GROUPS = (
+    ("scans", "All Scans", (
+        OVERVIEW_SCREEN, "Top Picks", "Momentum Leader", "Trend Template", "VCP Setup", "Darvas Box",
+        "Entry Candidates", "Volume Breakout", "Stage 1 Bases", "RS Blue Dot",
     )),
-    ("Screens · Lists & Portfolio", (
-        ("Master List", ""), ("MF Inflow", "₹"), ("Weekly Shortlist", ""),
-        ("Monthly Shortlist", ""), ("Monthly Model Portfolio", ""),
+    ("lists", "List & Portfolio", (
+        "Master List", "MF Inflow", "Weekly Shortlist", "Monthly Shortlist", "Monthly Model Portfolio",
     )),
-    ("Screens · Research & Help", (
-        ("Quant Momentum", ""), ("Breadth & Sectors", ""), ("All Stocks", ""),
-        ("How to Use This Scanner", "?"),
+    ("research", "Research & Help", (
+        "Quant Momentum", "Breadth & Sectors", "All Stocks", "How to Use This Scanner",
     )),
 )
+MENU_ICONS = {
+    OVERVIEW_SCREEN: "▦", "Top Picks": "★", "Momentum Leader": "↗", "Trend Template": "✓", "VCP Setup": "◧",
+    "Darvas Box": "▣", "Entry Candidates": "◎", "Volume Breakout": "↥", "Stage 1 Bases": "🌱", "RS Blue Dot": "●",
+    "Master List": "▤", "MF Inflow": "₹", "Weekly Shortlist": "W", "Monthly Shortlist": "M",
+    "Monthly Model Portfolio": "◫", "Quant Momentum": "Σ", "Breadth & Sectors": "◔", "All Stocks": "☰",
+    "How to Use This Scanner": "?",
+}
+MENU_SUBS = {
+    OVERVIEW_SCREEN: "Six headline cards · breadth below",
+    "Top Picks": "RS · trend · RS line", "Momentum Leader": "Market gate · RS · near pivot",
+    "Trend Template": "All 8 Minervini rules pass", "VCP Setup": "Tight base · near pivot",
+    "Darvas Box": "Box top held · stop below", "Entry Candidates": "Quality leaders at a usable entry",
+    "Volume Breakout": "Recent days · above average", "Stage 1 Bases": "Early setups · flat 30-week average",
+    "RS Blue Dot": "RS line at a new high", "Master List": "11 scanner filters · confluence score",
+    "MF Inflow": "Master List + mutual-fund buying", "Weekly Shortlist": "Sunday top-20 snapshots",
+    "Monthly Shortlist": "First-of-month top-20 snapshots", "Monthly Model Portfolio": "Paper 20-stock portfolio",
+    "Quant Momentum": "12-1 return + FIP smoothness", "Breadth & Sectors": "Participation and rotation",
+    "All Stocks": "Every rated stock, filtered", "How to Use This Scanner": "Definitions and workflow",
+}
 
 
 def _pick_sidebar_screen(label: str) -> None:
-    """Set the same screen key used by the hidden top tab strip."""
+    """Set the screen key used by the hidden tab strip and close any open menu."""
     st.session_state["screen_tab"] = label
+    st.session_state["menu_n"] = st.session_state.get("menu_n", 0) + 1
 
 
 def reset_filters():
@@ -403,137 +434,122 @@ def reset_filters():
             st.session_state.pop(key, None)
 
 
-with st.sidebar:
-    st.markdown(
-        '<div class="side-brand"><div class="side-logo">MP</div><div>'
-        '<div class="side-brand-title">MarketPulse 750</div>'
-        '<div class="side-brand-sub">Nifty Total Market · Scanner</div></div></div>',
-        unsafe_allow_html=True,
-    )
-    _current_sidebar_screen = (st.session_state.get("screen_tab")
-                               or st.session_state.get("_last_screen_tab", "Top Picks"))
-    with st.container(key="screen-nav"):
-        for _group_title, _entries in SIDEBAR_SCREEN_GROUPS:
-            st.markdown(f'<div class="side-group-title">{_group_title}</div>',
-                        unsafe_allow_html=True)
-            for _label, _icon in _entries:
-                _slug = re.sub(r"[^a-z0-9]+", "_", _label.lower()).strip("_")
-                _nav_text = f"{_icon}  {_label}" if _icon else _label
-                st.button(_nav_text, key=f"side_nav_{_slug}",
-                          on_click=_pick_sidebar_screen, args=(_label,),
-                          use_container_width=True,
-                          type="primary" if _label == _current_sidebar_screen else "secondary")
+def _settings_popover(container):
+    try:
+        return container.popover("Settings", key="nav_settings", on_change="ignore")
+    except TypeError:                                   # older Streamlit: no key / on_change
+        return container.popover("Settings")
 
-    st.markdown('<div class="side-section-title">Scan filters</div>', unsafe_allow_html=True)
 
-    with st.container(key="side-filter-universe"):
-        st.markdown('<div class="side-group-title">Universe &amp; liquidity</div>',
-                    unsafe_allow_html=True)
-        liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
-                                help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
-                                     f"figures always use liquid stocks.")
-        cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
-        min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
-                                  key="filter_min_cap",
-                                  disabled=not cap_ok,
-                                  help="Market cap = shares outstanding × latest close (Yahoo Finance). "
-                                       "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
-                                       "sector figures don't use it.")
-        incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
-                                   disabled=not cap_ok,
-                                   help="Stocks for which Yahoo has no share count.")
-        if cap_ok:
-            n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
-            n_unk = int(result["Market_Cap_Cr"].isna().sum())
-            st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
-        else:
-            st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
-                       "It is usually back after the next daily update.")
-
-    with st.container(key="side-filter-rating"):
-        st.markdown('<div class="side-group-title">Rating &amp; momentum</div>',
-                    unsafe_allow_html=True)
-        min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
-        pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
-        rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
-
-    with st.container(key="side-filter-sector"):
-        st.markdown('<div class="side-group-title">Sector &amp; search</div>',
-                    unsafe_allow_html=True)
-        pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
-        q = st.text_input("Search symbol / company", key="filter_search")
-
-    custom_metric_fields = [
-        "RS_Rating", "RS_Change", "RS_Excess_3M_%", "RS_Excess_6M_%", "Weighted_Return_%",
-        "TT_Score", "RSI14", "Pct_Above_50SMA", "Pct_From_52W_High", "Vol_x_50d",
-        "Up_Down_Vol_Ratio_20D", "Avg_Value_Cr", "Market_Cap_Cr", "Sector_Strength",
-        "Pct_To_Pivot", "Breakout_Vol_x", "Base_Days", "Base_Depth_%",
-    ]
-    metric_options = {
-        f"{ui.SPEC[field]['t']} · {field}": field
-        for field in custom_metric_fields
-        if field in result.columns and field in ui.SPEC
-        and pd.api.types.is_numeric_dtype(result[field].dtype)
-        and not pd.api.types.is_bool_dtype(result[field].dtype)
-    }
-
-    with st.container(key="side-filter-builder"):
-        with st.expander("🧰 Custom screen builder", expanded=False):
-            picked_metrics = st.multiselect(
-                "Add numeric conditions",
-                list(metric_options),
-                max_selections=3,
-                key="custom_screen_metrics",
-                help="Choose up to three numeric fields. Conditions combine with AND.",
-            )
-            if picked_metrics:
-                st.caption("All selected conditions must match. These rules affect stock-list screens only.")
-            for option in picked_metrics:
-                field = metric_options[option]
-                values = pd.to_numeric(result[field], errors="coerce").dropna()
-                if values.empty:
-                    continue
-                low, high = float(values.min()), float(values.max())
-                step = max(0.1, (high - low) / 100)
-                middle = float(values.median())
-                q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
-                st.markdown(f"**{ui.SPEC[field]['t']}**")
-                operator = st.selectbox(
-                    "Condition", ["At least", "At most", "Between"],
-                    key=f"custom_operator_{field}",
-                )
-                if operator == "Between":
-                    lower = st.number_input("From", value=q25, step=step, format="%.2f",
-                                            key=f"custom_lower_{field}")
-                    upper = st.number_input("To", value=q75, step=step, format="%.2f",
-                                            key=f"custom_upper_{field}")
-                    custom_rules.append((field, operator, lower, upper))
+with _settings_popover(t_settings):
+    with st.container(key="menu_settings"):
+        st.html('<div class="x-mega-top"><h3>Filters, data &amp; appearance</h3>'
+                '<p>Everything that used to live in the sidebar, grouped under one menu. '
+                'Changes apply instantly to every scan.</p></div>')
+        g_universe, g_rating, g_sector, g_data, g_look = st.columns(5, gap="small")
+        with g_universe:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--accent)"></span>Universe &amp; liquidity</div>'
+                        '<p class="x-mega-sub">The pond you fish in, before any scan rule is applied.</p>')
+                liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
+                                        help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
+                                             f"figures always use liquid stocks.")
+                cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
+                min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
+                                          key="filter_min_cap",
+                                          disabled=not cap_ok,
+                                          help="Market cap = shares outstanding × latest close (Yahoo Finance). "
+                                               "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
+                                               "sector figures don't use it.")
+                incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
+                                           disabled=not cap_ok,
+                                           help="Stocks for which Yahoo has no share count.")
+                if cap_ok:
+                    n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
+                    n_unk = int(result["Market_Cap_Cr"].isna().sum())
+                    st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
                 else:
-                    threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
-                                                key=f"custom_value_{field}")
-                    custom_rules.append((field, operator, threshold, None))
+                    st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
+                               "It is usually back after the next daily update.")
+        with g_rating:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--accent2)"></span>Rating &amp; momentum</div>'
+                        '<p class="x-mega-sub">Relative strength, trend and the Top Picks thresholds.</p>')
+                min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
+                pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
+                rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
+        with g_sector:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--warn)"></span>Sector &amp; search</div>'
+                        '<p class="x-mega-sub">Narrow by group, search, or build your own rules.</p>')
+                pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
+                q = st.text_input("Search symbol / company", key="filter_search")
+                custom_metric_fields = [
+                    "RS_Rating", "RS_Change", "RS_Excess_3M_%", "RS_Excess_6M_%", "Weighted_Return_%",
+                    "TT_Score", "RSI14", "Pct_Above_50SMA", "Pct_From_52W_High", "Vol_x_50d",
+                    "Up_Down_Vol_Ratio_20D", "Avg_Value_Cr", "Market_Cap_Cr", "Sector_Strength",
+                    "Pct_To_Pivot", "Breakout_Vol_x", "Base_Days", "Base_Depth_%",
+                ]
+                metric_options = {
+                    f"{ui.SPEC[field]['t']} · {field}": field
+                    for field in custom_metric_fields
+                    if field in result.columns and field in ui.SPEC
+                    and pd.api.types.is_numeric_dtype(result[field].dtype)
+                    and not pd.api.types.is_bool_dtype(result[field].dtype)
+                }
 
-    with st.container(key="side-filter-appearance"):
-        with st.expander("🎨 Appearance", expanded=False):
-            font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
-            density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
-                               key="appearance_density")
-            st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
-                       "theme instantly — including charts and tables.")
-
-    with st.container(key="side-filter-data"):
-        st.markdown('<div class="side-group-title">Data status &amp; reset</div>',
-                    unsafe_allow_html=True)
-        st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
-                   ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
-                    else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
-        c_reset, c_reload = st.columns(2)
-        with c_reset:
-            st.button("🧹 Reset filters", use_container_width=True, key="reset_filters",
-                      on_click=reset_filters)
-        with c_reload:
-            if st.button("🔄 Reload data", use_container_width=True, key="reload_filters"):
-                reload_latest_data()
+                with st.container(key="side-filter-builder"):
+                    with st.expander("🧰 Custom screen builder", expanded=False):
+                        picked_metrics = st.multiselect(
+                            "Add numeric conditions",
+                            list(metric_options),
+                            max_selections=3,
+                            key="custom_screen_metrics",
+                            help="Choose up to three numeric fields. Conditions combine with AND.",
+                        )
+                        if picked_metrics:
+                            st.caption("All selected conditions must match. These rules affect stock-list screens only.")
+                        for option in picked_metrics:
+                            field = metric_options[option]
+                            values = pd.to_numeric(result[field], errors="coerce").dropna()
+                            if values.empty:
+                                continue
+                            low, high = float(values.min()), float(values.max())
+                            step = max(0.1, (high - low) / 100)
+                            middle = float(values.median())
+                            q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
+                            st.markdown(f"**{ui.SPEC[field]['t']}**")
+                            operator = st.selectbox(
+                                "Condition", ["At least", "At most", "Between"],
+                                key=f"custom_operator_{field}",
+                            )
+                            if operator == "Between":
+                                lower = st.number_input("From", value=q25, step=step, format="%.2f",
+                                                        key=f"custom_lower_{field}")
+                                upper = st.number_input("To", value=q75, step=step, format="%.2f",
+                                                        key=f"custom_upper_{field}")
+                                custom_rules.append((field, operator, lower, upper))
+                            else:
+                                threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
+                                                            key=f"custom_value_{field}")
+                                custom_rules.append((field, operator, threshold, None))
+        with g_data:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--good)"></span>Data status &amp; reset</div>'
+                        '<p class="x-mega-sub">Know how fresh the numbers are, then start clean.</p>')
+                st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
+                           ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
+                            else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
+                st.button("🧹 Reset filters", width="stretch", key="reset_filters",
+                          on_click=reset_filters)
+                if st.button("🔄 Reload data", width="stretch", key="reload_filters"):
+                    reload_latest_data()
+        with g_look:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--bad)"></span>Appearance</div>'
+                        '<p class="x-mega-sub">Font and table density. Use ☀️ / 🌙 in the top bar for the theme.</p>')
+                font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
+                density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
+                                   key="appearance_density")
+                st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
+                           "theme instantly — including charts and tables.")
+        st.html('<div class="x-mega-foot"><span class="x-dot"></span>Filters apply to scans and lists; '
+                'breadth and sector figures always use the liquid universe.</div>')
 
 if st.session_state.pop("latest_data_refresh_notice", False):
     if remote_data_error is None and mode == "saved":
@@ -544,6 +560,9 @@ if st.session_state.pop("latest_data_refresh_notice", False):
         st.toast("No saved scan found; calculating data live.", icon="ℹ️")
 
 ui.inject_css(font)
+_active_group = next((key for key, _label, screens in MENU_GROUPS if _screen_hint in screens), "scans")
+st.markdown(shell.stylesheet(ui.active_theme(), f"nav_{_active_group}_{st.session_state['menu_n']}"),
+            unsafe_allow_html=True)
 
 # ---------------- Apply filters ----------------
 def apply_stock_filters(frame):
@@ -1050,16 +1069,48 @@ master_sources = [
 master_list = _build_confluence_frame(df, master_sources)
 # --- MASTER LIST END ---
 
-# ---------------- KPI cards ----------------
-with slot_stats:
-    ui.kpis([
-        ("Top Picks", len(top), f"RS ≥ {pref_rs} · trend · RS line", ""),
-        ("Trend Template", len(tt), "8 rules pass", ""),
-        ("VCP Setups", len(vcp), "tight · near pivot", ""),
-        ("Volume Breakouts", len(brk), f"last {m.BREAKOUT_RECENT_DAYS} days", ""),
-        ("Stage 1 Bases", len(s1), "early setups", ""),
-        ("RS Blue Dot", len(blue), "RS line leads", ""),
-    ])
+# ---------------- Top bar menus (need the scan counts, so they are filled here) ----------------
+MENU_COUNTS = {
+    "Top Picks": len(top), "Momentum Leader": len(momentum_candidates) if momentum_ready and momentum_market_ok else 0,
+    "Trend Template": len(tt), "VCP Setup": len(vcp), "Darvas Box": len(darvas_master),
+    "Entry Candidates": len(entry_candidates), "Volume Breakout": len(brk), "Stage 1 Bases": len(s1),
+    "RS Blue Dot": len(blue), "Master List": len(master_list),
+}
+
+
+def _card_button(key, html, label, caption=None):
+    """A card that is a real, whole-card-clickable Streamlit button (transparent button over the HTML)."""
+    with st.container(key=f"cb_{key}"):
+        st.html(html)
+        st.button(caption or f"Open {label}", key=f"btn_{key}", on_click=_pick_sidebar_screen, args=(label,))
+
+
+def _slug(label):
+    return re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+
+
+def _menu_popover(container, label, key):
+    try:
+        return container.popover(label, key=key, on_change="ignore")
+    except TypeError:
+        return container.popover(label)
+
+
+_slots = {"scans": nav_scans_slot, "lists": nav_lists_slot, "research": nav_research_slot}
+_SHORT = {"scans": "Scans", "lists": "Lists", "research": "Research"}   # phone-width labels
+for _gkey, _glabel, _screens in MENU_GROUPS:
+    _n = len([s for s in _screens if s != OVERVIEW_SCREEN])
+    for _mobile in (False, True):           # two copies of each menu; CSS shows the one that fits the screen
+        _pre = "m" if _mobile else ""
+        _label = _SHORT[_gkey] if _mobile else f"{_glabel} · {_n}"
+        with _menu_popover(_slots[_gkey], _label, f"nav{_pre}_{_gkey}_{st.session_state['menu_n']}"):
+            with st.container(key=f"menu{_pre}_{_gkey}"):
+                st.html(shell.menu_head(_glabel, f"{_n} screens"))
+                for _screen in _screens:
+                    _card_button(f"menu{_pre}_{_slug(_screen)}",
+                                 shell.menu_item(MENU_ICONS[_screen], _screen, MENU_SUBS[_screen],
+                                                 MENU_COUNTS.get(_screen), active=(_screen == _screen_hint)),
+                                 _screen)
 
 
 def _reset_columns(state_key, defaults):
@@ -1168,7 +1219,7 @@ def stock_strength_map(frame, key):
     chart = (points + labels + zero_line + rs_line).properties(height=440).configure_view(
         stroke=None
     ).configure_axis(grid=True, labelFontSize=11, titleFontSize=12)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
     st.caption("Each bubble is a stock. Positive horizontal values mean outperformance versus the scan’s "
                "benchmark; vertical position is the scanner’s separate 1–99 RS Rating. Bubble size reflects "
                "today’s volume relative to its 50-day average. Hover or tap a bubble for details.")
@@ -1302,7 +1353,7 @@ def rotation_chart(rotation, group_title):
     chart = (points + labels + vertical + horizontal).properties(height=420).configure_view(
         stroke=None
     ).configure_axis(grid=True, labelFontSize=11, titleFontSize=12)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
     return rotation
 
 
@@ -2053,6 +2104,7 @@ def show_symbol_chart_dialog(symbol: str) -> None:
 
 
 SCREEN_TABS = {
+    OVERVIEW_SCREEN: "overview",
     "Top Picks": "top",
     "Momentum Leader": "momentum",
     "Trend Template": "trend",
@@ -2087,6 +2139,7 @@ SCREEN_TABS = {
     "How to Use This Scanner": "guide",
 }
 SCREEN_DESCRIPTIONS = {
+    "overview": "Headline counts for every scan, market breadth and sector strength at a glance.",
     "top": "A focused shortlist of high-RS stocks passing the trend and RS-line checks.",
     "momentum": "A staged shortlist near a possible breakout, with explicit market, trend, base, RS and chart-review checks.",
     "trend": "Stocks meeting all eight Minervini Trend Template conditions.",
@@ -2124,7 +2177,7 @@ SCREEN_DESCRIPTIONS = {
 def _keep_screen_tab():
     """A tab cannot be switched off: clicking the active tab again keeps it selected."""
     if st.session_state.get("screen_tab") is None:
-        st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
+        st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
 
 
 with slot_tabs:
@@ -2134,11 +2187,14 @@ with slot_tabs:
             picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
         except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
             picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), **tab_args)
-selected_screen = picked_tab or st.session_state.get("_last_screen_tab", "Top Picks")
+selected_screen = picked_tab or st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
 if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers the removed tab
-    selected_screen = "Top Picks"
+    selected_screen = OVERVIEW_SCREEN
 st.session_state["_last_screen_tab"] = selected_screen
 active_screen = SCREEN_TABS[selected_screen]
+if selected_screen != OVERVIEW_SCREEN:
+    with slot_back:
+        st.button("← Back to overview", key="back_btn", on_click=_pick_sidebar_screen, args=(OVERVIEW_SCREEN,))
 if active_screen != "chart":
     # Chart candles and derived bases are discarded when the user leaves this view.
     st.session_state.pop("chart_explorer_data", None)
@@ -2174,7 +2230,94 @@ if requested_chart_symbol:
     else:
         st.warning("That symbol is not in the current scanner universe.")
 
-if active_screen == "top":
+# ---------------- Overview page (landing screen) ----------------
+MOM_OVERVIEW_COLS = ["Symbol", "RS_Rating", "Pct_To_Pivot", "Pct_From_52W_High", "Pct_Above_50SMA",
+                     "Base_Depth_%", "Chg_1D_%", "RS_Line_Near_High", "Sector", "Company Name"]
+
+
+def render_overview():
+    """Hero with six clickable scan cards, then breadth, signals, momentum and sector panels."""
+    pills = [("As of", f"{as_of:%d %b %Y}", False), ("Updated", f"{fetched_at:%d %b, %H:%M} IST", False),
+             (f"{len(result)}", f"of {n_universe} stocks rated", False), (f"{n_liquid}", "liquid", True),
+             ("Breadth", market_context["market_state"], False)]
+    desc = ("Every scan refreshed together. Counts follow the current filters; breadth and sector strength "
+            "always use the <b>liquid universe</b>.")
+    cards = (("Top Picks", len(top), "hot", "★", "Top Picks", f"RS ≥ {pref_rs} · trend · RS line"),
+             ("Trend Template", len(tt), "c2 blue", "✓", "Trend Template", "8 rules pass"),
+             ("VCP Setup", len(vcp), "c3 good", "◧", "VCP Setups", "tight · near pivot"),
+             ("Volume Breakout", len(brk), "c4 amber", "↥", "Volume Breakouts", f"last {m.BREAKOUT_RECENT_DAYS} days"),
+             ("Stage 1 Bases", len(s1), "c5", "🌱", "Stage 1 Bases", "early setups"),
+             ("RS Blue Dot", len(blue), "c6 muted", "●", "RS Blue Dot", "RS line leads"))
+    with st.container(key="today"):
+        st.html(shell.hero_top(f"Today · data to {as_of:%d %b %Y}", "All scans at a glance", desc, pills,
+                               "Yahoo Finance end-of-day prices · liquid universe"))
+        with st.container(key="todaylinks", horizontal=True):
+            st.button("▤ Master List", key="tl_master", type="tertiary", on_click=_pick_sidebar_screen, args=("Master List",))
+            st.button("◫ Model Portfolio", key="tl_pf", type="tertiary", on_click=_pick_sidebar_screen,
+                      args=("Monthly Model Portfolio",))
+            st.html('<a class="x-tlink" href="#breadth"><span class="x-li">↗</span>Breadth &amp; Sectors</a>')
+        with st.container(key="kpis"):
+            for col, (screen, count, css, icon, label, sub) in zip(st.columns(6), cards):
+                with col:
+                    _card_button(f"kpi_{_slug(screen)}", shell.kpi_card(css, icon, label, f"{count:,}", sub), screen)
+
+    groups = m.sector_strength(result, min_stocks=3)
+    h1, h2 = st.columns([6, 1], vertical_alignment="bottom")
+    h1.html(shell.section_head("Market internals", "Breadth & Sectors",
+                               "Participation across the liquid universe, followed by relative strength by sector. "
+                               "These figures ignore the stock filters.",
+                               shell.chip(f"Liquid only · {market_context['stocks']:,}", True)
+                               + shell.chip(f"As of {as_of:%d %b %Y}")).replace(
+                                   '<div class="x-section-head">', '<div class="x-section-head" id="breadth">', 1))
+    if not groups.empty:
+        h2.download_button("⬇ CSV", groups.to_csv(index=False).encode("utf-8"),
+                           file_name=f"marketpulse_sectors_{as_of.date()}.csv", mime="text/csv",
+                           key="dl_overview_sectors", width="content")
+
+    lead = ", ".join(groups.head(2)["Group"]) if len(groups) >= 2 else "a few groups"
+    state = market_context["market_state"]
+    head = {"Supportive": "Broad participation.", "Weak": "Narrow and weak.", "Mixed": "Mixed, not broad."}.get(state, state)
+    note = (f"<b>{head}</b> {market_context['pct_above_200']:.0f}% of liquid stocks sit above their 200-day average and "
+            f"{market_context['pct_above_50']:.0f}% above the 50-day. Leadership is concentrated in {lead}.")
+    left, right = st.columns([1.42, 1])
+    left.html(shell.breadth_panel(market_context))
+    right.html(shell.signals_panel(market_context, note))
+
+    mom_ok = bool(momentum_ready and momentum_market_ok)
+    mom_frame = momentum_candidates if mom_ok else momentum_candidates.iloc[0:0]
+    with st.container(key="panel_momentum"):
+        st.html(shell.panel_head("Momentum Leader", f"· {min(12, len(mom_frame))} of {len(mom_frame)} stocks shown",
+                                 shell.badge("Market gate ✓ · pivot ≤ 10%" if mom_ok else "Market gate off",
+                                             "good" if mom_ok else "warn")))
+        ui.table(mom_frame.head(12), MOM_OVERVIEW_COLS, ("Pct_To_Pivot", 1), font, density,
+                 search_keys=["Symbol", "Company Name"], market_context=market_context)
+        st.html(shell.table_foot("Click a column to sort · search matches symbol or company name"))
+        st.button("Open the full Momentum Leader list →", key="open_mom", on_click=_pick_sidebar_screen,
+                  args=("Momentum Leader",))
+
+    if not groups.empty:
+        liquid_groups = result[result["Liquid"] & result["Sector"].notna()]
+        rot = liquid_groups.groupby("Sector").agg(rs3=("RS_Excess_3M_%", "median"), imp=("RS_Improving", "mean"),
+                                                  n=("Symbol", "size")).dropna()
+        rot = rot[rot.n >= 3]
+        quad = np.select([(rot.rs3 >= 0) & (rot.imp >= .5), (rot.rs3 < 0) & (rot.imp >= .5), (rot.rs3 >= 0) & (rot.imp < .5)],
+                         ["Leading", "Improving", "Weakening"], default="Lagging")
+        with st.container(key="panel_sector"):
+            st.html(shell.panel_head("Sector strength", f"· {len(groups)} sectors", shell.badge("Ranked by score")))
+            st.html('<div class="x-panel-body" style="padding-bottom:0">'
+                    + shell.quad_band(pd.Series(quad).value_counts().to_dict()) + "</div>")
+            ui.table(groups, ui.COLS_SECTOR_STRENGTH, ("Rank", 1), font, density, titles={"Group": "Sector"},
+                     search_keys=["Group"], search_label="Search sector")
+            st.html(shell.table_foot("Score = 50% median RS Rating · 25% share with RS ≥ 80 · "
+                                     "25% share passing the Trend Template"))
+            st.button("Open the full Breadth & Sectors screen →", key="open_more", on_click=_pick_sidebar_screen,
+                      args=("Breadth & Sectors",))
+
+
+slot_view.__enter__()          # everything below renders inside the screen panel; closed before the footer
+if active_screen == "overview":
+    render_overview()
+elif active_screen == "top":
     show(top, "top_picks", f"Passes all 8 Trend Template conditions, <b>RS ≥ {pref_rs}</b>, RS line within 5% "
                            f"of its 52-week high and <b>RSI &gt; {rsi_min}</b>.")
 elif active_screen == "momentum":
@@ -2235,7 +2378,7 @@ elif active_screen == "chart":
         with c2:
             chart_period = st.selectbox("History", ["1y", "2y", "5y"], index=1, key="chart_explorer_period")
         with c3:
-            load_chart = st.form_submit_button("Load chart", type="primary", use_container_width=True)
+            load_chart = st.form_submit_button("Load chart", type="primary", width="stretch")
     if load_chart:
         try:
             with st.spinner(f"Fetching {chart_period} of daily history for {chart_symbol}…"):
@@ -2827,7 +2970,7 @@ elif active_screen == "portfolio":
                          alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
                          alt.Tooltip("Portfolio_Value:Q", title="Value", format=",.0f")],
             ).properties(height=220)
-            st.altair_chart(line, use_container_width=True)
+            st.altair_chart(line, width="stretch")
         else:
             st.caption("The NAV chart appears after the second monthly rebalance.")
 
@@ -2881,7 +3024,7 @@ elif active_screen == "quant":
         qm_tickers = tuple(qm_universe["Ticker"].astype(str).tolist())
 
         qm_run = st.button("🚀 Run Quant Momentum screen", type="primary",
-                           use_container_width=True, key="qm_run_screen")
+                           width="stretch", key="qm_run_screen")
 
         if qm_run:
             with st.spinner(f"Downloading adjusted prices for {len(qm_tickers)} Nifty Total Market stocks…"):
@@ -3211,6 +3354,8 @@ with st.expander("Notes & limitations"):
         f"- Educational tool, not investment advice."
     )
 
+slot_view.__exit__(None, None, None)
+
 with st.expander("Disclaimer & data sources"):
     st.markdown("""
     <style>
@@ -3254,3 +3399,5 @@ with st.expander("Disclaimer & data sources"):
       investment adviser before making investment decisions.</p>
     </div>
     """, unsafe_allow_html=True)
+
+st.html(shell.footer(f"{scan_fetched_at:%d %b %Y, %H:%M} IST", f"{as_of:%d %b %Y}"))
