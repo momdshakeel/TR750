@@ -333,7 +333,7 @@ def reload_latest_data():
 
 with slot_topbar:
     (t_brand, t_scans, t_lists, t_research, t_settings,
-     t_search, t_live, t_theme) = st.columns([2.35, 1.3, 1.75, 1.6, 1.2, 3.4, 1.3, 0.95],
+     t_search, t_theme) = st.columns([2.2, 1.25, 1.7, 1.55, 1.15, 5.0, 0.95],
                                              gap="small", vertical_alignment="center")
 with t_brand:
     st.html(shell.brand())
@@ -349,8 +349,6 @@ with t_search:
                            for sym, name in zip(result["Symbol"].astype(str), _names))
     st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock — symbol or company…",
                  key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
-with t_live:
-    st.html(shell.live_pill(f"Data to {as_of:%d %b}"))
 with t_theme:
     with st.container(key="theme-toggle"):
         _theme_label = lambda value: "☀️" if value == "light" else "🌙"
@@ -3317,47 +3315,47 @@ else:
                 unsafe_allow_html=True)
     st.caption(f"Data as of {as_of:%d %b %Y}. RS ratings require sufficient price history; calculated scan coverage is {len(result)} stocks.")
 
-with st.expander("Notes & limitations"):
-    st.markdown(
-        f"- **Data:** calculated once every weekday evening (about 5 pm IST, after the market closes) and saved "
-        f"to the app's `data/` folder. The app reads those bundled CSV files first; it only uses a remote dataset "
-        f"when `MARKETPULSE_DATA_URL` is configured, and never calls Yahoo from the browser.\n"
-        f"- **Universe:** the Nifty Total Market list from NSE (Nifty 500 + Nifty Microcap 250, about 750 stocks). "
-        f"Placeholder `DUMMY…` rows are ignored; a few REIT units are included as NSE lists them.\n"
-        f"- **RS Rating** ranks every rated stock in this universe (1-99). Stocks with less than 12 months of "
-        f"price history, or with no Yahoo Finance data, are not rated.\n"
-        f"- **Momentum context:** 3- and 6-month relative returns compare each stock with the Nifty 500. "
-        f"**RS Δ vs benchmark** in the chart header compares stock and benchmark returns over each listed lookback; "
-        f"it is not a true RS rating recalculated by timeframe. "
-        f"The 20-day up/down volume ratio compares volume on rising and falling sessions; ≥1.25 is "
-        f"up-volume dominant and ≤0.80 is down-volume dominant. This is not delivery or participant-flow data.\n"
-        f"- **Trend status and extension labels are screening heuristics, not forecasts.** Strong trend requires "
-        f"Stage 2, TT score ≥6/8, RS ≥80, and positive, improving 3-month relative strength. Developing uses "
-        f"Stage 2, TT ≥5/8, RS ≥70, and positive 3-month relative strength. Weakening marks Stage 4, or "
-        f"negative 3-month relative strength combined with TT ≤3 or down-volume dominance. Extended means price is at least "
-        f"{m.EXTENSION_WARN_PCT:.0f}% above its 50-day SMA. Market breadth is Supportive at ≥60% above both "
-        f"the 50- and 200-day SMAs, Weak when fewer than 40% are above either, and Mixed otherwise.\n"
-        f"- **Liquid** = {LIQ_TEXT} (close × volume). The *Liquid stocks only* switch filters the stock lists; "
-        f"breadth and sector figures always use liquid stocks.\n"
-        f"- **Sectors** are NSE's 22 sectors, taken from the NSE index constituent list.\n"
-        f"- **Market cap** = shares outstanding (Yahoo Finance, cached for a week) × the latest close, in ₹ crore. "
-        f"Yahoo's share counts are occasionally stale or off for small companies, so treat borderline cases with care.\n"
-        f"- 52-week high/low use closing prices, not intraday extremes.\n"
-        f"- **Stages** use the 150-day SMA (about the 30-week average): Stage 2 = price above a rising average, "
-        f"Stage 4 = below a falling one; Stage 1/3 = flat average after a decline/advance.\n"
-        f"- **VCP, bases and breakouts are rule-based approximations** computed on daily closes/highs/lows. "
-        f"They will flag some patterns a human would reject and miss others, so always confirm on the chart.\n"
-        f"- **Drawing tools** are optional browser-side overlays saved per symbol and timeframe. Delete removes the "
-        f"last drawing and Clear all removes every drawing for that symbol/timeframe only; they never affect scan "
-        f"data, screens or other charts.\n"
-        f"- RS Line is measured against the Nifty 500 index (Yahoo Finance); Yahoo data can have gaps.\n"
-        f"- Educational tool, not investment advice."
-    )
+if active_screen == "overview":      # shown on the landing page only
+    with st.expander("Notes & limitations"):
+        st.markdown(
+            f"- **Data:** calculated once every weekday evening (about 5 pm IST, after the market closes) and saved "
+            f"to the app's `data/` folder. The app reads those bundled CSV files first; it only uses a remote dataset "
+            f"when `MARKETPULSE_DATA_URL` is configured, and never calls Yahoo from the browser.\n"
+            f"- **Universe:** the Nifty Total Market list from NSE (Nifty 500 + Nifty Microcap 250, about 750 stocks). "
+            f"Placeholder `DUMMY…` rows are ignored; a few REIT units are included as NSE lists them.\n"
+            f"- **RS Rating** ranks every rated stock in this universe (1-99). Stocks with less than 12 months of "
+            f"price history, or with no Yahoo Finance data, are not rated.\n"
+            f"- **Momentum context:** 3- and 6-month relative returns compare each stock with the Nifty 500. "
+            f"**RS Δ vs benchmark** in the chart header compares stock and benchmark returns over each listed lookback; "
+            f"it is not a true RS rating recalculated by timeframe. "
+            f"The 20-day up/down volume ratio compares volume on rising and falling sessions; ≥1.25 is "
+            f"up-volume dominant and ≤0.80 is down-volume dominant. This is not delivery or participant-flow data.\n"
+            f"- **Trend status and extension labels are screening heuristics, not forecasts.** Strong trend requires "
+            f"Stage 2, TT score ≥6/8, RS ≥80, and positive, improving 3-month relative strength. Developing uses "
+            f"Stage 2, TT ≥5/8, RS ≥70, and positive 3-month relative strength. Weakening marks Stage 4, or "
+            f"negative 3-month relative strength combined with TT ≤3 or down-volume dominance. Extended means price is at least "
+            f"{m.EXTENSION_WARN_PCT:.0f}% above its 50-day SMA. Market breadth is Supportive at ≥60% above both "
+            f"the 50- and 200-day SMAs, Weak when fewer than 40% are above either, and Mixed otherwise.\n"
+            f"- **Liquid** = {LIQ_TEXT} (close × volume). The *Liquid stocks only* switch filters the stock lists; "
+            f"breadth and sector figures always use liquid stocks.\n"
+            f"- **Sectors** are NSE's 22 sectors, taken from the NSE index constituent list.\n"
+            f"- **Market cap** = shares outstanding (Yahoo Finance, cached for a week) × the latest close, in ₹ crore. "
+            f"Yahoo's share counts are occasionally stale or off for small companies, so treat borderline cases with care.\n"
+            f"- 52-week high/low use closing prices, not intraday extremes.\n"
+            f"- **Stages** use the 150-day SMA (about the 30-week average): Stage 2 = price above a rising average, "
+            f"Stage 4 = below a falling one; Stage 1/3 = flat average after a decline/advance.\n"
+            f"- **VCP, bases and breakouts are rule-based approximations** computed on daily closes/highs/lows. "
+            f"They will flag some patterns a human would reject and miss others, so always confirm on the chart.\n"
+            f"- **Drawing tools** are optional browser-side overlays saved per symbol and timeframe. Delete removes the "
+            f"last drawing and Clear all removes every drawing for that symbol/timeframe only; they never affect scan "
+            f"data, screens or other charts.\n"
+            f"- RS Line is measured against the Nifty 500 index (Yahoo Finance); Yahoo data can have gaps.\n"
+            f"- Educational tool, not investment advice."
+        )
 
 slot_view.__exit__(None, None, None)
 
-with st.expander("Disclaimer & data sources"):
-    st.markdown("""
+_DISCLAIMER_HTML = """
     <style>
     .policy-wrap{border:1px solid var(--mp-line);border-radius:14px;background:var(--mp-surface);
       padding:18px 20px;box-shadow:0 6px 18px var(--mp-shadow);margin:2px 0 12px}
@@ -3398,6 +3396,11 @@ with st.expander("Disclaimer & data sources"):
       <p style="margin-top:12px"><b>Markets carry risk of loss.</b> Do your own research and consult a SEBI-registered
       investment adviser before making investment decisions.</p>
     </div>
-    """, unsafe_allow_html=True)
+    """
 
-st.html(shell.footer(f"{scan_fetched_at:%d %b %Y, %H:%M} IST", f"{as_of:%d %b %Y}"))
+if active_screen == "overview":      # shown on the landing page only
+    with st.expander("Disclaimer & data sources"):
+        st.markdown(_DISCLAIMER_HTML, unsafe_allow_html=True)
+
+if active_screen == "overview":      # footer band: landing page only
+    st.html(shell.footer(f"{scan_fetched_at:%d %b %Y, %H:%M} IST", f"{as_of:%d %b %Y}"))

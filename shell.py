@@ -56,7 +56,7 @@ header[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecorat
 .x-nav-active button{color:var(--accent)!important;background:color-mix(in srgb,var(--accent) 11%,transparent)!important}
 
 /* search pill */
-.st-key-top_stock_search{max-width:460px;margin-left:auto}
+.st-key-top_stock_search{max-width:720px;margin-left:auto}
 .st-key-top_stock_search [data-baseweb="select"]>div{border-radius:999px!important;height:40px;min-height:40px;background:var(--surface2)!important;
   border:1px solid var(--line)!important;padding-left:8px}
 .st-key-top_stock_search [data-baseweb="select"]>div:focus-within{background:var(--surface)!important;border-color:var(--accent)!important;box-shadow:0 0 0 4px var(--glow)}
@@ -283,10 +283,10 @@ header[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecorat
   :root{--navh:58px}
   .st-key-topbar div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;row-gap:0;min-height:0;padding:8px 0 6px}
   .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1){flex:1 1 calc(100% - 56px)!important;order:1}
-  .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(8){order:2}
+  .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(7){order:2}
   .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2),.st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3),
   .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(4),.st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(5){order:3}
-  .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(6),.st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(7){display:none}
+  .st-key-topbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(6){display:none}
   .st-key-topbar div[data-testid="stHorizontalBlock"]{column-gap:2px}
   [class*="st-key-nav_"] button{height:34px;min-height:34px;padding:0 9px;gap:0}
   [class*="st-key-nav_"] button p{font-size:11.5px}
