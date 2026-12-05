@@ -22,7 +22,11 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
 - **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
   FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
 - Sortable, responsive tables, font choice, light / dark mode, CSV downloads.
-- The classic left sidebar holds **Appearance**, stock filters, the custom screen builder, data status and refresh control.
+- **Refreshed layout:** a sticky top bar (brand, **All Scans / List & Portfolio / Research & Help** dropdown menus with live
+  counts, **Settings**, stock search, data pill and ☀️ / 🌙 switch) replaces the sidebar. **Settings** holds every filter,
+  the custom screen builder, appearance, data status, reset and reload. The landing page is the **All Scans Overview**:
+  a hero with six clickable scan cards, breadth and signal panels, a Momentum Leader preview and the sector table.
+  Every other screen opens inside one rounded panel with a **Back to overview** button. Phones get short menu labels.
 - **Momentum Candidates:** a staged screen requiring a supportive benchmark (above its 10- and 20-day averages),
   price within 25% of its 52-week high and above its 50-day average, a base no deeper than 20%, a pivot within
   10%, and an RS line within 5% of its 52-week high. First-leg quality, 10/20-day base support, heavy-volume
@@ -84,6 +88,7 @@ not a trade schedule.
 
 ```
 app.py                         the Streamlit app
+shell.py                       top bar, hero, panels and menus (the refreshed look; class names are x- prefixed)
 ui.py                          look and feel (fonts, cards, tables)
 nse500_rs_rating.py            all calculations
 build_data.py                  the daily job

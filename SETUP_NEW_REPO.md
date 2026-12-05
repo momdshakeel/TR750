@@ -116,3 +116,11 @@ Leave it unset to stay local-first. The old hard-coded `momdshakeel/Track500` UR
   rebalances from it, with holdings, a BUY / SELL trade log and monthly NAV history.
 
 Your original GitHub repository and live app are untouched by these local file edits.
+
+---
+
+## 6. GUI upgrade (top bar, Overview page, panels)
+
+Only two files carry the new look: **`app.py`** (changed) and **`shell.py`** (new). Copy both into the repository root,
+keep your existing `ui.py`, `table_component/`, `.github/workflows/` and `data/` folders, then reboot the app.
+The data jobs, shortlists, model portfolio and every scan rule are unchanged.
