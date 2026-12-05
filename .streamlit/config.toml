@@ -1,0 +1,9 @@
+# Optional: gives native widgets a matching accent in both modes.
+# The in-app ☀️ / 🌙 switch in the header controls the full app theme, so these
+# values mainly affect a few built-in widgets before the first rerun.
+[theme.light]
+primaryColor = "#6366f1"
+
+[theme.dark]
+primaryColor = "#818cf8"
+
