@@ -973,6 +973,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_s50" style="--c:#2563eb" title="Simple moving average of the last 50 closes"><i></i>SMA 50</button>
  <button class="chip on" id="t_s150" style="--c:#2563eb" title="Simple moving average of the last 150 closes"><i></i>SMA 150</button>
  <button class="chip on" id="t_s200" style="--c:#2563eb" title="Simple moving average of the last 200 closes"><i></i>SMA 200</button>
+ <button class="chip on" id="t_cross" style="--c:#0a6b35" title="Dark green up arrow: SMA 10 crosses above SMA 20 · dark red down arrow: SMA 10 crosses below SMA 20 (works on Daily, Weekly and Monthly bars)"><i class="b"></i>SMA 10/20 cross</button>
  <button class="chip on" id="t_vol" style="--c:#10b981" title="Volume with its 50-day average"><i class="b"></i>Volume</button>
  <button class="chip on" id="t_rs" style="--c:#16a34a" title="Price relative to the benchmark index"><i></i>RS line</button>
  <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
@@ -1015,7 +1016,7 @@ const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
 const MAS=[10,20,50,150,200];
-const on={s10:true,s20:true,s50:true,s150:true,s200:true,vol:true,rs:true,vcp:true,base:true,darvas:true};
+const on={s10:true,s20:true,s50:true,s150:true,s200:true,cross:true,vol:true,rs:true,vcp:true,base:true,darvas:true};
 const DRAW_GID='mpDraw';
 const TOOLS={
   trend:{name:'segment',styles:{line:{color:'#f59e0b',size:1.8}}},
@@ -1074,8 +1075,10 @@ function readTheme(){
   r.setProperty('--up',dark?'#34d399':'#16a34a');r.setProperty('--dn',dark?'#f87171':'#dc2626');
   pal={text:a(.78),grid:a(dark?.08:.06),line:a(.22),
     s10:dark?'#e5e7eb':'#111827',s20:'#d4a017',s50:'#3b82f6',s150:'#8b5cf6',s200:dark?'#f87171':'#991b1b',ema21:'#d4a017',
-    up:'#22a06b',dn:'#e5484d'};
+    up:'#22a06b',dn:'#e5484d',
+    xUp:dark?'#22c55e':'#0a6b35',xDn:dark?'#ff5d6c':'#a31515',xOut:dark?'rgba(10,17,32,.92)':'rgba(255,255,255,.96)'};
   MAS.forEach(n=>$('t_s'+n).style.setProperty('--c',pal['s'+n]));
+  $('t_cross').style.setProperty('--c',pal.xUp);
   return pal;
 }
 const NARROW=()=>innerWidth<560;
@@ -1092,6 +1095,24 @@ function chartStyles(){
                lastValueMark:{show:false}},
     xAxis:axis,yAxis:axis,separator:{color:pal.line},
     crosshair:{horizontal:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}},vertical:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}}}};
+}
+
+/* ---------- SMA 10 / SMA 20 cross markers (display only; computed from the bars on screen) ---------- */
+let crossCache={key:'',pts:[]};
+function crossPoints(list){
+  const n=list.length,key=n+'|'+(n?list[0].timestamp+'|'+list[n-1].timestamp+'|'+list[n-1].close:'');
+  if(crossCache.key===key)return crossCache.pts;
+  const pts=[];let s10=0,s20=0,last=0;
+  for(let i=0;i<n;i++){
+    const c=list[i].close;s10+=c;s20+=c;
+    if(i>=10)s10-=list[i-10].close;
+    if(i>=20)s20-=list[i-20].close;
+    if(i>=19){                                   // both averages have a full window
+      const d=s10/10-s20/20,sg=d>1e-9?1:(d<-1e-9?-1:0);
+      if(sg!==0){if(last!==0&&sg!==last)pts.push({i:i,up:sg>0});last=sg;}   // first bar on the other side = the cross
+    }
+  }
+  crossCache={key:key,pts:pts};return pts;
 }
 
 /* ---------- date display: "Mon 01-12-2026" (stored/ISO dates are untouched) ---------- */
@@ -1141,9 +1162,10 @@ const sizePane=(n,h)=>{const id=paneOf(n);if(id)try{chart.setPaneOptions({id,hei
 const IND={
   vol:()=>{chart.createIndicator({name:'VOL',calcParams:[50],createTooltipDataSource:BLANK,
         styles:{lines:[{color:pal.ema21,size:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},false);sizePane('VOL',78);},
-  rs:()=>{chart.createIndicator('MP_RS_LINE',false);sizePane('MP_RS_LINE',92);}
+  rs:()=>{chart.createIndicator('MP_RS_LINE',false);sizePane('MP_RS_LINE',92);},
+  cross:()=>chart.createIndicator({name:'MP_CROSS',paneId:'candle_pane',createTooltipDataSource:BLANK},true)
 };
-const DEL={vol:'VOL',rs:'MP_RS_LINE'};
+const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_CROSS'};
 MAS.forEach(n=>{
   IND['s'+n]=()=>chart.createIndicator({id:'sma'+n,name:'MA',calcParams:[n],paneId:'candle_pane',createTooltipDataSource:BLANK,
     styles:{lines:[{color:pal['s'+n],size:n>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},true);
@@ -1376,6 +1398,25 @@ function start(){
         ctx.beginPath();ctx.moveTo(x,yh);ctx.lineTo(x,yl);ctx.moveTo(x,yc);ctx.lineTo(x+tick,yc);ctx.stroke();
       }
       return true;}});}catch(e){}
+  try{klinecharts.registerIndicator({name:'MP_CROSS',shortName:'X',series:'price',precision:2,figures:[],calc:l=>l.map(()=>({})),
+    draw:({ctx,chart:c,xAxis,yAxis})=>{
+      const list=c.getDataList(),vr=c.getVisibleRange(),bs=c.getBarSpace().bar;
+      const sc=Math.max(.85,Math.min(1.3,bs/6)),hw=5*sc,hh=7.5*sc,sw=1.7*sc,sl=5.5*sc,gap=4;   // small, bold arrow
+      ctx.lineWidth=1;ctx.lineJoin='round';
+      crossPoints(list).forEach(p=>{
+        if(p.i<vr.from||p.i>=vr.to)return;
+        const k=list[p.i];if(!k)return;
+        const x=xAxis.convertToPixel(p.i);
+        ctx.fillStyle=p.up?pal.xUp:pal.xDn;ctx.strokeStyle=pal.xOut;ctx.beginPath();
+        if(p.up){const y=yAxis.convertToPixel(k.low)+gap;           // tip just below the low of the crossing bar
+          ctx.moveTo(x,y);ctx.lineTo(x+hw,y+hh);ctx.lineTo(x+sw,y+hh);ctx.lineTo(x+sw,y+hh+sl);
+          ctx.lineTo(x-sw,y+hh+sl);ctx.lineTo(x-sw,y+hh);ctx.lineTo(x-hw,y+hh);}
+        else{const y=yAxis.convertToPixel(k.high)-gap;               // tip just above the high of the crossing bar
+          ctx.moveTo(x,y);ctx.lineTo(x+hw,y-hh);ctx.lineTo(x+sw,y-hh);ctx.lineTo(x+sw,y-hh-sl);
+          ctx.lineTo(x-sw,y-hh-sl);ctx.lineTo(x-sw,y-hh);ctx.lineTo(x-hw,y-hh);}
+        ctx.closePath();ctx.fill();ctx.stroke();
+      });
+      return true;}});}catch(e){}
   try{klinecharts.registerOverlay({name:'mpBase',totalStep:3,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:({coordinates,bounding,overlay})=>{
       if(!coordinates||coordinates.length<2)return [];
@@ -1528,6 +1569,7 @@ function start(){
   chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
   ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
   setType($('ctype').value);   // default chart type = whatever the dropdown has selected (HLC bars)
+  if(on.cross){try{IND.cross();}catch(e){}}   // SMA 10/20 cross arrows (chip default ON)
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();return;}
     let i;
@@ -1561,8 +1603,9 @@ function setType(v){
 $('ctype').onchange=e=>setType(e.target.value);
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-['s10','s20','s50','s150','s200','vol','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
+['s10','s20','s50','s150','s200','cross','vol','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
   on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
+  if(k==='cross'){try{if(on[k])IND.cross();else dropInd(k);}catch(e){}return;}
   /* --- VCP BOX START (rollback-safe toggle) --- */
   if(k==='vcp'){drawVcp();return;}
   /* --- VCP BOX END --- */
