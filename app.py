@@ -362,7 +362,7 @@ with t_theme:
 age_days = (datetime.now(IST).date() - as_of.date()).days
 if mode == "saved" and age_days > 4:
     with slot_notice:
-        st.warning(f"⚠️ This data is from {as_of:%d %b %Y} ({age_days} days ago). The daily job may have "
+        st.warning(f"⚠️ This data is from {ui.fmt_day(as_of)} ({age_days} days ago). The daily job may have "
                    f"stopped - open your GitHub repository's **Actions** tab to check.")
 
 # ---------------- Appearance, grouped sidebar and filters ----------------
@@ -531,7 +531,7 @@ with _settings_popover(t_settings):
         with g_data:
                 st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--good)"></span>Data status &amp; reset</div>'
                         '<p class="x-mega-sub">Know how fresh the numbers are, then start clean.</p>')
-                st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
+                st.caption(f"Prices as of **{ui.fmt_day(as_of)}**  \nUpdated {ui.fmt_day(fetched_at)}, {fetched_at:%H:%M} IST  \n" +
                            ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
                             else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
                 st.button("🧹 Reset filters", width="stretch", key="reset_filters",
@@ -1254,7 +1254,7 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
             history_dates,
             index=history_dates.index(scan_date) if scan_date in history_dates else 0,
             key=history_key,
-            format_func=lambda value: f"Scan ({datetime.fromisoformat(value).strftime('%a, %d %b %Y')})",
+            format_func=lambda value: f"Scan ({ui.fmt_day(value)})",
             help="History is retained for the most recent 30 calendar days. The Filters are applied to the selected scan.",
         )
         st.caption(f"Results above use the {selected_date} scan. Header metrics still show the latest scan.")
@@ -1505,13 +1505,13 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
                 tests.append(f"below the 8%-under-pivot level ({_fmt_price(line)})")
             if np.isfinite(sma50[fail]) and close_f < sma50[fail]:
                 tests.append(f"below its 50-day average ({_fmt_price(float(sma50[fail]))})")
-            then, status = f"Failed {dates[fail]:%d %b %y} · best {best:+.1f}% first", "Failed"
+            then, status = f"Failed {ui.fmt_day(dates[fail])} · best {best:+.1f}% first", "Failed"
             reason = [
-                f"On {dates[fail]:%d %b %y} the stock closed at {_fmt_price(close_f)}, " + " and ".join(tests) + ". "
+                f"On {ui.fmt_day(dates[fail])} the stock closed at {_fmt_price(close_f)}, " + " and ".join(tests) + ". "
                 "That is the first close after the breakout that broke either rule, so the base is marked Failed.",
                 f"Best = the highest price after the breakout and before it failed: {_fmt_price(best_px)} on "
-                f"{dates[best_i]:%d %b %y}, which is {best:+.1f}% above the pivot ({_fmt_price(pivot)}).",
-                f"To check by hand: open {dates[fail]:%d %b %y} on the chart and compare that day's close with the "
+                f"{ui.fmt_day(dates[best_i])}, which is {best:+.1f}% above the pivot ({_fmt_price(pivot)}).",
+                f"To check by hand: open {ui.fmt_day(dates[fail])} on the chart and compare that day's close with the "
                 "blue 50-day line and with the level 8% under the pivot."]
         else:
             close_l, sma_l = float(closes[-1]), float(sma50[-1])
@@ -1520,13 +1520,13 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
                 levels += f" and its 50-day average ({_fmt_price(sma_l)})"
             then, status = f"Holding · best {best:+.1f}% · now {now:+.1f}%", "Holding"
             reason = [
-                f"The latest close ({_fmt_price(close_l)} on {dates[-1]:%d %b %y}) is still above {levels}, so the "
+                f"The latest close ({_fmt_price(close_l)} on {ui.fmt_day(dates[-1])}) is still above {levels}, so the "
                 "breakout has not failed.",
-                f"Best so far: {_fmt_price(best_px)} on {dates[best_i]:%d %b %y} ({best:+.1f}% vs the pivot "
+                f"Best so far: {_fmt_price(best_px)} on {ui.fmt_day(dates[best_i])} ({best:+.1f}% vs the pivot "
                 f"{_fmt_price(pivot)}). Now: {now:+.1f}% vs the pivot.",
                 "It turns Failed on the first close below either level."]
         bases.append({**item, "forming": False, "vol_x": vol_x, "then": then, "status": status,
-                      "best": best, "now": now, "breakout": f"{dates[b]:%d %b %y}", "reason": reason,
+                      "best": best, "now": now, "breakout": f"{ui.fmt_day(dates[b])}", "reason": reason,
                       "volume": f"{vol_x:.1f}×" if np.isfinite(vol_x) else "—"})
 
     # Current base: the highest high since the last breakout, if price has pulled back from it.
@@ -1554,7 +1554,7 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
     for number, item in enumerate(bases, 1):
         stop_i = item["breakout_i"] if item["breakout_i"] is not None else n - 1
         rows.append({
-            "Base": f"B{number}", "Started": f"{dates[item['start_i']]:%d %b %y}",
+            "Base": f"B{number}", "Started": f"{ui.fmt_day(dates[item['start_i']])}",
             "Length": f"{max(1, round(item['span'] / 5))} wk", "Depth": f"{item['depth']:.0f}%",
             "Pivot": _fmt_price(item["pivot"]), "Breakout": item["breakout"], "Volume": item["volume"],
             "Then": item["then"],
@@ -2041,7 +2041,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     company_name = str(row.get("Company Name", "")) if row is not None else ""
     # --- FUNDAMENTALS PANEL END ---
     as_of = datetime.strptime(payload["dates"][-1], "%Y-%m-%d").date()
-    footer = (f"Chart and indicators: end-of-day data as of {as_of:%Y-%m-%d} · NSE / Yahoo Finance · "
+    footer = (f"Chart and indicators: end-of-day data as of {ui.fmt_day(as_of)} · NSE / Yahoo Finance · "
               "may contain errors · research and education only")
 
     chart_slot = st.container()   # filled below the auto-detected base table
@@ -2235,7 +2235,7 @@ MOM_OVERVIEW_COLS = ["Symbol", "RS_Rating", "Pct_To_Pivot", "Pct_From_52W_High",
 
 def render_overview():
     """Hero with six clickable scan cards, then breadth, signals, momentum and sector panels."""
-    pills = [("As of", f"{as_of:%d %b %Y}", False), ("Updated", f"{fetched_at:%d %b, %H:%M} IST", False),
+    pills = [("As of", ui.fmt_day(as_of), False), ("Updated", f"{ui.fmt_day(fetched_at)}, {fetched_at:%H:%M} IST", False),
              (f"{len(result)}", f"of {n_universe} stocks rated", False), (f"{n_liquid}", "liquid", True),
              ("Breadth", market_context["market_state"], False)]
     desc = ("Every scan refreshed together. Counts follow the current filters; breadth and sector strength "
@@ -2247,7 +2247,7 @@ def render_overview():
              ("Stage 1 Bases", len(s1), "c5", "🌱", "Stage 1 Bases", "early setups"),
              ("RS Blue Dot", len(blue), "c6 muted", "●", "RS Blue Dot", "RS line leads"))
     with st.container(key="today"):
-        st.html(shell.hero_top(f"Today · data to {as_of:%d %b %Y}", "All scans at a glance", desc, pills,
+        st.html(shell.hero_top(f"Today · data to {ui.fmt_day(as_of)}", "All scans at a glance", desc, pills,
                                "Yahoo Finance end-of-day prices · liquid universe"))
         with st.container(key="todaylinks", horizontal=True):
             st.button("▤ Master List", key="tl_master", type="tertiary", on_click=_pick_sidebar_screen, args=("Master List",))
@@ -2265,7 +2265,7 @@ def render_overview():
                                "Participation across the liquid universe, followed by relative strength by sector. "
                                "These figures ignore the stock filters.",
                                shell.chip(f"Liquid only · {market_context['stocks']:,}", True)
-                               + shell.chip(f"As of {as_of:%d %b %Y}")).replace(
+                               + shell.chip(f"As of {ui.fmt_day(as_of)}")).replace(
                                    '<div class="x-section-head">', '<div class="x-section-head" id="breadth">', 1))
     if not groups.empty:
         h2.download_button("⬇ CSV", groups.to_csv(index=False).encode("utf-8"),
@@ -2461,7 +2461,7 @@ elif active_screen == "chart":
         else:
             st.info("No confirmed Darvas boxes were found in this chart data.")
         # --- DARVAS BOX END ---
-        st.caption(f"{len(loaded['bars'])} daily candles · prices through {last_day:%d %b %Y} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot boxes and Darvas boxes are session-only and are not saved to project files.")
+        st.caption(f"{len(loaded['bars'])} daily candles · prices through {ui.fmt_day(last_day)} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot boxes and Darvas boxes are session-only and are not saved to project files.")
     elif loaded:
         st.info("Choose the loaded symbol and history range above, or load a new chart.")
 elif active_screen == "trend":
@@ -2648,7 +2648,7 @@ elif active_screen == "mf_inflow":
     elif fetch_error:
         st.warning(f"{fetch_error} Upload the final CSV below to use this page.")
     elif fetched_at is not None:
-        source_text = f"Public Trendlyne feed fetched {fetched_at.astimezone(IST):%d %b %Y, %H:%M IST}"
+        source_text = f"Public Trendlyne feed fetched {ui.fmt_day(fetched_at.astimezone(IST))}, {fetched_at.astimezone(IST):%H:%M} IST"
 
     if not inflow.empty:
         st.caption(
@@ -2683,7 +2683,7 @@ elif active_screen == "weekly":
         week_dates = [str(s["date"])[:10] for s in snapshots]
         selected_week = st.selectbox(
             "Weekly list", week_dates, index=0,
-            format_func=lambda value: datetime.fromisoformat(value).strftime("%a, %d %b %Y"),
+            format_func=lambda value: ui.fmt_day(value),
             key="weekly_shortlist_date",
         )
         week_index = week_dates.index(selected_week)
@@ -2763,7 +2763,7 @@ elif active_screen == "weekly":
             ("Average gain", f"{weekly_gains.mean():+.1f}%" if not weekly_gains.empty else "–",
              "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {snap.get('scan_date', as_of.date())} scan · "
+        st.caption(f"Selected from the {ui.fmt_day(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/weekly (13 Sunday snapshots max).")
 
@@ -2812,7 +2812,7 @@ elif active_screen == "monthly":
         month_dates = [str(s["date"])[:10] for s in snapshots]
         selected_month = st.selectbox(
             "Monthly list", month_dates, index=0,
-            format_func=lambda value: datetime.fromisoformat(value).strftime("%d %b %Y"),
+            format_func=lambda value: ui.fmt_day(value),
             key="monthly_shortlist_date",
         )
         month_index = month_dates.index(selected_month)
@@ -2892,7 +2892,7 @@ elif active_screen == "monthly":
             ("Average gain", f"{monthly_gains.mean():+.1f}%" if not monthly_gains.empty else "–",
              "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {snap.get('scan_date', as_of.date())} scan · "
+        st.caption(f"Selected from the {ui.fmt_day(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/monthly (13 monthly snapshots max).")
 
@@ -2950,21 +2950,21 @@ elif active_screen == "portfolio":
         scan_date = str(last_snapshot.get("scan_date", ""))[:10] or as_of.date().isoformat()
 
         ui.kpis([
-            ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {inception}", ""),
+            ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {ui.fmt_day(inception)}", ""),
             ("Total return", f"{totals['return_pct']:+.1f}%", f"vs {portfolio.inr(start_capital)}", ""),
             ("Invested", f"{totals['invested_pct']:.1f}%", f"{portfolio.inr(totals['holdings_value'])} in stocks", ""),
             ("Cash", portfolio.inr(totals['cash']), "rounding residual", ""),
-            ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {last_rebalance}", ""),
+            ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {ui.fmt_day(last_rebalance)}", ""),
         ])
-        st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {last_rebalance} · "
-                   f"prices from the {scan_date} scan · no brokerage, slippage or taxes.")
+        st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {ui.fmt_day(last_rebalance)} · "
+                   f"prices from the {ui.fmt_day(scan_date)} scan · no brokerage, slippage or taxes.")
 
         if len(history) >= 2:
             chart_data = history.dropna(subset=["Return_%"])
             line = alt.Chart(chart_data).mark_line(point=True, color="#3b82f6").encode(
                 x=alt.X("Date:T", title=None),
                 y=alt.Y("Return_%:Q", title="Return %"),
-                tooltip=[alt.Tooltip("Date:T", title="Date"),
+                tooltip=[alt.Tooltip("Date:T", title="Date", format="%a %d-%m-%Y"),
                          alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
                          alt.Tooltip("Portfolio_Value:Q", title="Value", format=",.0f")],
             ).properties(height=220)
@@ -3062,7 +3062,7 @@ elif active_screen == "quant":
                 leader = qm_frame.iloc[0]
                 best_fip = pd.to_numeric(qm_frame.get("FIP"), errors="coerce").min()
                 qm_dates = pd.to_datetime(qm_frame.get("QM_As_Of"), errors="coerce").dropna()
-                qm_as_of = qm_dates.max().strftime("%Y-%m-%d") if not qm_dates.empty else "–"
+                qm_as_of = ui.fmt_day(qm_dates.max()) if not qm_dates.empty else "–"
                 ui.kpis([
                     ("QM names", len(qm_frame), f"from {len(qm_tickers)} Nifty Total Market stocks", "", "📈"),
                     ("Top 12-1", f"{leader.get('Symbol', '–')}", _qm_pct(leader.get("QM_12_1_%")), "", "⚡"),
@@ -3313,7 +3313,7 @@ else:
     labels and market context are based on historical data; they can be delayed, incomplete or wrong and do not
     predict future returns. Optional drawings stay in your browser only and never change scan results.</div>""",
                 unsafe_allow_html=True)
-    st.caption(f"Data as of {as_of:%d %b %Y}. RS ratings require sufficient price history; calculated scan coverage is {len(result)} stocks.")
+    st.caption(f"Data as of {ui.fmt_day(as_of)}. RS ratings require sufficient price history; calculated scan coverage is {len(result)} stocks.")
 
 if active_screen == "overview":      # shown on the landing page only
     with st.expander("Notes & limitations"):
@@ -3403,4 +3403,4 @@ if active_screen == "overview":      # shown on the landing page only
         st.markdown(_DISCLAIMER_HTML, unsafe_allow_html=True)
 
 if active_screen == "overview":      # footer band: landing page only
-    st.html(shell.footer(f"{scan_fetched_at:%d %b %Y, %H:%M} IST", f"{as_of:%d %b %Y}"))
+    st.html(shell.footer(f"{ui.fmt_day(scan_fetched_at)}, {scan_fetched_at:%H:%M} IST", ui.fmt_day(as_of)))

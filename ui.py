@@ -7,6 +7,30 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
+# Display format for dates shown to the reader: "Mon 01-12-2026". Set to 2 for "Mon 01-12-26".
+# This only changes what is DRAWN; stored data, CSV downloads and calculations keep ISO dates.
+DATE_YEAR_DIGITS = 4
+_DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def fmt_day(value, default="–"):
+    """'2026-12-01' / date / Timestamp -> 'Tue 01-12-2026' (unparseable text is returned unchanged)."""
+    from datetime import date, datetime
+    if value is None or str(value).strip() in ("", "NaT", "nan", "None"):
+        return default
+    try:
+        if isinstance(value, datetime):
+            day = value.date()
+        elif isinstance(value, date):
+            day = value
+        else:
+            day = datetime.strptime(str(value).strip()[:10], "%Y-%m-%d").date()
+    except (ValueError, AttributeError):
+        return str(value)
+    year = f"{day.year:04d}" if DATE_YEAR_DIGITS != 2 else f"{day.year % 100:02d}"
+    return f"{_DAY_NAMES[day.weekday()]} {day.day:02d}-{day.month:02d}-{year}"
+
+
 _TABLE_COMPONENT = components.declare_component(
     "marketpulse_result_table", path=str(Path(__file__).with_name("table_component"))
 )
@@ -507,9 +531,9 @@ SPEC = {
     "Darvas_In_Box_Days": dict(t="In box days", type="n0", pri=2),
     "Darvas_Pct_To_Top": dict(t="To box top", type="pct", pri=2),
     "Darvas_Stop": dict(t="Stop", type="n2", pri=2),
-    "Darvas_Top_Date": dict(t="Top date", type="text", pri=3, left=True),
-    "Darvas_Bottom_Date": dict(t="Bottom date", type="text", pri=3, left=True),
-    "Darvas_Breakout_Date": dict(t="Breakout date", type="text", pri=3, left=True),
+    "Darvas_Top_Date": dict(t="Top date", type="date", pri=3, left=True),
+    "Darvas_Bottom_Date": dict(t="Bottom date", type="date", pri=3, left=True),
+    "Darvas_Breakout_Date": dict(t="Breakout date", type="date", pri=3, left=True),
     "Darvas_Reason": dict(t="Box details", type="txt", pri=3, left=True),
     "Darvas_OK": dict(t="Darvas match", type="chk", pri=3),
     # --- DARVAS BOX END ---
@@ -526,7 +550,7 @@ SPEC = {
     "MF_Month_Chg_%": dict(t="MF month chg %", type="spct", pri=1),
     # --- MF INFLOW PANEL END ---
     # --- WEEKLY SHORTLIST START (rollback-safe) ---
-    "Selection_Date": dict(t="Selected", type="text", pri=1, left=True),
+    "Selection_Date": dict(t="Selected", type="date", pri=1, left=True),
     "Selected_Close": dict(t="Close at selection", type="n2", pri=2),
     "Gain_Since_Selection_%": dict(t="Gain since selection", type="spct", pri=1),
     "Change": dict(t="Added / Removed", type="text", pri=1, left=True),
@@ -542,7 +566,7 @@ SPEC = {
     "Weight_%": dict(t="Weight", type="pct", pri=1),
     "P&L_%": dict(t="P&L", type="spct", pri=1),
     "Days_Held": dict(t="Days held", type="n0", pri=2),
-    "Trade_Date": dict(t="Trade date", type="text", pri=1, left=True),
+    "Trade_Date": dict(t="Trade date", type="date", pri=1, left=True),
     "Action": dict(t="Action", type="text", pri=1, left=True),
     "Trade_Price": dict(t="Trade price", type="n2", pri=2),
     "Trade_Value": dict(t="Trade value", type="money", pri=1),
@@ -550,8 +574,8 @@ SPEC = {
     "Cash_After": dict(t="Cash after", type="money", pri=3),
     "Portfolio_Value": dict(t="Portfolio value", type="money", pri=1),
     "Return_%": dict(t="Return", type="spct", pri=1),
-    "Date": dict(t="Date", type="text", pri=1, left=True),
-    "Scan_Date": dict(t="Price scan", type="text", pri=2, left=True),
+    "Date": dict(t="Date", type="date", pri=1, left=True),
+    "Scan_Date": dict(t="Price scan", type="date", pri=2, left=True),
     "Names": dict(t="Holdings", type="n0", pri=1),
     # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe columns) ---
@@ -756,6 +780,9 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fx=(v,d)=>v==null?'<span class="faint">–</span>':Number(v).toFixed(d);
 const sg=(v,d,suf)=>v==null?'<span class="faint">–</span>':'<span class="'+(v>0?'up':v<0?'dn':'faint')+'">'+(v>0?'+':'')+Number(v).toFixed(d)+suf+'</span>';
 let sk=P.sort[0],sd=P.sort[1];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function fmtDay(v){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v==null?'':v));if(!m)return v;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return DOW[d.getUTCDay()]+' '+m[3]+'-'+m[2]+'-'+(P.yd==2?m[1].slice(2):m[1]);}
 const pc=c=>(c.pri==2?'p2':c.pri==3?'p3':'')+(c.left?' l':'');
 let query='';
 function cell(c,r){
@@ -767,6 +794,7 @@ function cell(c,r){
     case 'cr':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:1}))+'</td>';
     case 'txt':return k+'<span class="ell" title="'+esc(v)+'">'+esc(v)+'</span></td>';
     case 'text':return k+(v?'<span class="txt">'+esc(v)+'</span>':'<span class="faint">–</span>')+'</td>';
+    case 'date':return k+(v?'<span class="txt">'+esc(fmtDay(v))+'</span>':'<span class="faint">–</span>')+'</td>';
     case 'rs':{if(v==null)return k+'–</td>';const q=v>=90?'c1':v>=80?'c2':v>=70?'c3':v>=50?'c4':'c5';return k+'<span class="badge '+q+'">'+v+'</span></td>';}
     case 'chg':return k+(v>0?'<span class="up">▲ '+v+'</span>':v<0?'<span class="dn">▼ '+Math.abs(v)+'</span>':'<span class="faint">0</span>')+'</td>';
     case 'sgn1':return k+sg(v,1,'')+'</td>';
@@ -838,7 +866,7 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
     height = (120 if not data else min(len(data) * rowh + 46, 640)) + 48
     payload = json.dumps({"cols": cols, "rows": data, "searchRows": search_rows,
                           "searchLabel": search_label if search_keys else "",
-                          "sort": list(sort), "empty": empty}).replace("</", "<\\/")
+                          "sort": list(sort), "empty": empty, "yd": DATE_YEAR_DIGITS}).replace("</", "<\\/")
     html = (_TABLE_HTML
             .replace("__IMPORT__", f"@import url('{font_url(font)}');" if font_url(font) else "")
             .replace("__FAMILY__", font_family(font))
@@ -1066,6 +1094,23 @@ function chartStyles(){
     crosshair:{horizontal:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}},vertical:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}}}};
 }
 
+/* ---------- date display: "Mon 01-12-2026" (stored/ISO dates are untouched) ---------- */
+const MP_DAY=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+function dayText(ts){const o={};MP_DAY.formatToParts(new Date(ts)).forEach(p=>{o[p.type]=p.value;});
+  return o.weekday+' '+o.day+'-'+o.month+'-'+(P.yd==2?o.year.slice(-2):o.year);}
+function monthText(ts){const o={};MP_DAY.formatToParts(new Date(ts)).forEach(p=>{o[p.type]=p.value;});
+  return o.month+'-'+(P.yd==2?o.year.slice(-2):o.year);}
+const MP_FORMATTER={formatDate:({dateTimeFormat,timestamp,template,type})=>{
+  if(type==='crosshair'||type==='tooltip'){
+    if(/^YYYY-MM-DD/.test(template))return dayText(timestamp);     // daily / weekly bars and drawing points
+    if(template==='YYYY-MM')return monthText(timestamp);           // monthly bars
+  }
+  const d={};dateTimeFormat.formatToParts(new Date(timestamp)).forEach(({type:t,value})=>{       // library default (axis ticks)
+    if(t==='year')d.YYYY=value;else if(t==='month')d.MM=value;else if(t==='day')d.DD=value;
+    else if(t==='hour')d.HH=value==='24'?'00':value;else if(t==='minute')d.mm=value;else if(t==='second')d.ss=value;});
+  return template.replace(/YYYY|MM|DD|HH|mm|ss/g,k=>d[k]);
+}};
+
 /* ---------- data ---------- */
 function aggregate(kind){
   if(kind==='D')return P.bars;
@@ -1277,7 +1322,7 @@ function legend(i){
   const d=P.bars,n=Math.min(252,d.length);let hi=-1,lo=1e18;
   for(let j=d.length-n;j<d.length;j++){if(d[j].high>hi)hi=d[j].high;if(d[j].low<lo)lo=d[j].low;}
   const cl=d[d.length-1].close;
-  const dt=k.date?new Date(k.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'}):'';
+  const dt=k.date?dayText(k.timestamp):'';
   $('lg').innerHTML='<div><span class="dt">'+dt+'</span><span class="m">O</span> '+fmt(k.open)+'<span class="m">H</span> '+fmt(k.high)+'<span class="m">L</span> '+fmt(k.low)+
     '<span class="m">C</span> '+fmt(k.close)+' <b class="'+c+'">'+sgn(chg,2)+'%</b></div>'+
     '<div class="hl">52w high '+fmt(hi).replace(/\.00$/,'')+' ('+sgn((cl/hi-1)*100,1)+'%) <span style="opacity:.6;font-weight:400">· low '+fmt(lo).replace(/\.00$/,'')+'</span></div>';
@@ -1468,7 +1513,7 @@ function start(){
       x0=Math.max(0,x0);x1=Math.min(bounding.width,x1);
       const pts=overlay.points||[];
       const ds=i=>{const p=pts[i];return p&&typeof p.timestamp==='number'
-        ?new Date(p.timestamp+330*60000).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'}):'';};
+        ?dayText(p.timestamp):'';};
       const lab=ds(0)+' → '+ds(1);
       const out=[{type:'rect',attrs:{x:x0,y:0,width:Math.max(2,x1-x0),height:bounding.height},
         styles:{style:'fill',color:dark?'rgba(14,165,233,.12)':'rgba(14,165,233,.08)'}}];
@@ -1478,7 +1523,7 @@ function start(){
         styles:{color:'#0ea5e9',size:10.5,backgroundColor:'transparent',borderSize:0}});
       return out;
     }});}catch(e){}
-  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
+  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setFormatter(MP_FORMATTER);chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
   chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
   ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
@@ -1579,7 +1624,7 @@ def chart_explorer(bars, symbol: str, base_start: str, base_end: str, pivot: flo
               for row in (darvas_history or []) if row.get("_top_date")]
     # --- DARVAS BOX END ---
     payload = json.dumps({"symbol": symbol, "bars": bars, "start": base_start or "", "end": base_end or "",
-                          "pivot": float(pivot or 0), "bases": bases,
+                          "pivot": float(pivot or 0), "bases": bases, "yd": DATE_YEAR_DIGITS,
                           # --- VCP BOX START (rollback-safe payload) ---
                           "vcp": vcp,
                           # --- VCP BOX END ---
