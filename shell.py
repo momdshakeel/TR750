@@ -57,8 +57,11 @@ header[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecorat
 
 /* search pill */
 .st-key-top_stock_search{max-width:720px;margin-left:auto}
-.st-key-top_stock_search [data-baseweb="select"]>div{border-radius:999px!important;height:40px;min-height:40px;background:var(--surface2)!important;
+.st-key-top_stock_search [data-baseweb="select"]{border-radius:999px!important;background:var(--surface2)!important}
+.st-key-top_stock_search [data-baseweb="select"] div{background:transparent!important}
+.st-key-top_stock_search [data-baseweb="select"]>div{border-radius:999px!important;height:40px;min-height:40px;
   border:1px solid var(--line)!important;padding-left:8px}
+.st-key-top_stock_search input{color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
 .st-key-top_stock_search [data-baseweb="select"]>div:focus-within{background:var(--surface)!important;border-color:var(--accent)!important;box-shadow:0 0 0 4px var(--glow)}
 .st-key-top_stock_search input{font-size:12.5px;font-weight:500}
 .st-key-top_stock_search [data-baseweb="select"] svg{opacity:.55}
@@ -352,6 +355,24 @@ section[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data
   .st-key-theme-toggle [role="radiogroup"],.st-key-theme-toggle [data-baseweb="button-group"]{width:max-content}
   .st-key-theme-toggle button{flex:0 0 auto!important;padding:0 6px!important;min-width:0!important}
 }
+
+/* ---------- selected / open menu: clearly highlighted ---------- */
+[class*="st-key-nav_"] button[aria-expanded="true"],[class*="st-key-navm_"] button[aria-expanded="true"]{
+  background:var(--accent)!important;color:var(--on-accent)!important;font-weight:750!important;box-shadow:0 6px 16px var(--glow)!important}
+[class*="st-key-nav_"] button[aria-expanded="true"] p,[class*="st-key-navm_"] button[aria-expanded="true"] p{color:var(--on-accent)!important;font-weight:750!important}
+.st-key-topbar [class*="st-key-nav"] button{border:1px solid transparent!important}
+.st-key-topbar [class*="st-key-nav"] button:hover{border-color:var(--line)!important}
+.x-menu-item.x-active{background:color-mix(in srgb,var(--accent) 15%,var(--surface));box-shadow:inset 3px 0 0 var(--accent)}
+.x-menu-item.x-active .x-mt b{color:var(--accent);font-weight:800}
+.x-menu-item.x-active .x-mi{background:var(--accent);color:var(--on-accent)}
+.x-menu-item.x-active .x-mcount{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+/* newer Streamlit renders selectboxes with react-aria; style both generations */
+.st-key-top_stock_search .react-aria-ComboBox>div{background:var(--surface2)!important;border:1px solid var(--line)!important;
+  border-radius:999px!important;height:40px;padding-left:8px}
+.st-key-top_stock_search .react-aria-ComboBox>div:focus-within{background:var(--surface)!important;border-color:var(--accent)!important;box-shadow:0 0 0 4px var(--glow)}
+.st-key-top_stock_search .react-aria-ComboBox input{color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;font-size:12.5px;font-weight:500}
+.st-key-top_stock_search .react-aria-ComboBox input::placeholder{color:var(--muted)!important;opacity:1;-webkit-text-fill-color:var(--muted)}
 """
 
 
@@ -362,11 +383,16 @@ def stylesheet(theme: str, active_nav: str = "") -> str:
     alias = (":root{--bg:var(--mp-bg);--surface:var(--mp-surface);--surface2:var(--mp-surface2);--text:var(--mp-text);"
              "--muted:var(--mp-muted);--line:var(--mp-line);--accent:var(--mp-accent);--accent2:var(--mp-accent2);"
              "--good:var(--mp-good);--bad:var(--mp-bad);--glow:var(--mp-glow);"
+             f"--on-accent:{'#04202b' if theme == 'dark' else '#ffffff'};"
              "--shadow:0 14px 38px var(--mp-shadow);--shadow-sm:0 3px 12px var(--mp-shadow);"
              f"--warn:{warn};--chart1:#16a36a;--chart2:#3b82f6;--chart3:#9299a6;--chart4:#e6a323;--chart5:#dc4c5a}}")
-    active = (f"[class*=\"st-key-{active_nav}\"] button,[class*=\"st-key-{active_nav.replace('nav_', 'navm_', 1)}\"] button{{color:var(--accent)!important;"
-              "background:color-mix(in srgb,var(--accent) 11%,transparent)!important}}") if active_nav else ""
-    return f"<style>{FONT_IMPORT}{alias}{BASE_CSS}{active}</style>"
+    active = (f"[class*=\"st-key-{active_nav}\"] button,[class*=\"st-key-{active_nav.replace('nav_', 'navm_', 1)}\"] button{{"
+              "background:var(--accent)!important;color:var(--on-accent)!important;font-weight:750!important;"
+              "box-shadow:0 6px 16px var(--glow)!important}}") if active_nav else ""
+    # Streamlit paints alerts with a light pastel in both themes, so their text must stay dark.
+    alert_fix = ('div[data-testid="stAlert"] *,div[data-testid="stAlert"] p{color:#1b2330!important}'
+                 if theme == "dark" else "")
+    return f"<style>{FONT_IMPORT}{alias}{BASE_CSS}{alert_fix}{active}</style>"
 
 
 # ------------------------------------------------------------------ HTML builders
