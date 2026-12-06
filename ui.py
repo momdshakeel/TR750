@@ -963,7 +963,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <div id="tb">
 <div id="bar">
  <div class="seg" id="tf"><button type="button" data-t="D">D</button><button type="button" data-t="W">W</button><button type="button" data-t="M">M</button></div>
- <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc">HLC bars</option><option value="area">Line</option></select>
+ <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc" selected>HLC bars</option><option value="area">Line</option></select>
  <div class="seg"><button type="button" id="zin" title="Zoom in">+</button><button type="button" id="zout" title="Zoom out">−</button></div>
  <div class="seg" id="rng"></div>
 </div>
@@ -1527,6 +1527,7 @@ function start(){
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
   chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
   ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
+  setType($('ctype').value);   // default chart type = whatever the dropdown has selected (HLC bars)
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();return;}
     let i;
