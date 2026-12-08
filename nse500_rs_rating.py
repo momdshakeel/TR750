@@ -48,6 +48,10 @@ BENCHMARKS = ["^CRSLDX", "^NSEI"]  # Nifty 500, fallback Nifty 50 (for RS Line)
 TRADING_DAYS_52W = 252
 
 
+_BENCH_CHART_CACHE = {}          # (benchmark ticker, period) -> (fetched at, cleaned close series)
+_BENCH_CHART_TTL = 3600          # the index history is identical for every stock: download it once an hour
+
+
 def download_chart_history(symbol: str, period: str = "2y") -> pd.DataFrame:
     """Fetch one symbol's daily OHLCV for the interactive chart; never writes to disk."""
     if period not in {"1y", "2y", "5y"}:
@@ -75,17 +79,23 @@ def download_chart_history(symbol: str, period: str = "2y") -> pd.DataFrame:
     frame["Benchmark_Close"] = np.nan
     for benchmark in BENCHMARKS:
         try:
-            index_frame = yf.download(
-                benchmark, period=period, interval="1d", auto_adjust=True,
-                progress=False, threads=False, timeout=25,
-            )
-            if isinstance(index_frame.columns, pd.MultiIndex):
-                index_frame.columns = index_frame.columns.get_level_values(0)
-            if "Close" not in index_frame:
-                continue
-            index_close = pd.to_numeric(index_frame["Close"], errors="coerce")
-            index_close.index = pd.to_datetime(index_close.index).tz_localize(None).normalize()
-            index_close = index_close[~index_close.index.duplicated(keep="last")].sort_index()
+            hit = _BENCH_CHART_CACHE.get((benchmark, period))
+            if hit and time.time() - hit[0] < _BENCH_CHART_TTL:
+                index_close = hit[1]                         # same data, no second Yahoo round trip
+            else:
+                index_frame = yf.download(
+                    benchmark, period=period, interval="1d", auto_adjust=True,
+                    progress=False, threads=False, timeout=25,
+                )
+                if isinstance(index_frame.columns, pd.MultiIndex):
+                    index_frame.columns = index_frame.columns.get_level_values(0)
+                if "Close" not in index_frame:
+                    continue
+                index_close = pd.to_numeric(index_frame["Close"], errors="coerce")
+                index_close.index = pd.to_datetime(index_close.index).tz_localize(None).normalize()
+                index_close = index_close[~index_close.index.duplicated(keep="last")].sort_index()
+                if index_close.notna().any():
+                    _BENCH_CHART_CACHE[(benchmark, period)] = (time.time(), index_close)
             aligned = index_close.reindex(frame.index).ffill()
             if aligned.notna().any():
                 frame["Benchmark_Close"] = aligned

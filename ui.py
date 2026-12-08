@@ -836,7 +836,7 @@ function draw(){
     document.getElementById('count').textContent=query?rows.length+' of '+P.rows.length+' rows':P.rows.length+' rows';}
   document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;
     if(k===sk)sd=-sd;else{sk=k;sd=P.cols.find(c=>c.k===k).left?1:-1;}draw();});
-  document.querySelectorAll('.info-btn').forEach(btn=>btn.onclick=e=>{e.stopPropagation();window.parent.postMessage({type:'marketpulse:chart-request',symbol:btn.dataset.symbol,nonce:Date.now()},'*');});
+  document.querySelectorAll('.info-btn').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const sc=P.cols.find(c=>c.type==='sym');window.parent.postMessage({type:'marketpulse:chart-request',symbol:btn.dataset.symbol,nonce:Date.now(),order:sc?rows.map(r=>r[sc.k]).filter(Boolean):[]},'*');});
 }
 if(P.searchLabel)document.getElementById('search').addEventListener('input',e=>{query=e.target.value.trim().toLocaleLowerCase();draw();});
 // follow the Streamlit theme (light / dark / custom) live
@@ -882,7 +882,27 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
         if nonce and nonce != st.session_state.get("_last_table_chart_click"):
             st.session_state["_last_table_chart_click"] = nonce
             st.session_state["_symbol_chart_request"] = str(clicked["symbol"])
+            # Remember the list this click came from so the chart dialog can step Previous / Next through it.
+            order = clicked.get("order")
+            if not (isinstance(order, list) and order):
+                order = _chart_nav_order(df, sort)           # fall back to the table's default order
+            st.session_state["_chart_nav"] = {"list": [str(x) for x in order if x][:1500],
+                                              "label": str(st.session_state.get("screen_tab") or "")}
             st.rerun()
+
+
+def _chart_nav_order(df, sort):
+    """Symbols of a table in its default display order (for the chart dialog's Previous / Next)."""
+    if "Symbol" not in df.columns:
+        return []
+    frame = df
+    try:
+        key, direction = sort
+        if key in frame.columns:
+            frame = frame.sort_values(key, ascending=(direction > 0), kind="stable", na_position="last")
+    except Exception:
+        frame = df
+    return frame["Symbol"].dropna().astype(str).tolist()
 
 
 def _embed(html: str, height: int) -> None:

@@ -19,6 +19,7 @@ import re
 import sys
 from html import escape as _esc
 from io import BytesIO
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -89,6 +90,7 @@ def _open_stock_search():
     """Top search box: choosing a stock opens its chart dialog, then the box clears itself."""
     pick = st.session_state.get("top_stock_search")
     if pick:
+        st.session_state.pop("_chart_nav", None)          # no list context: the dialog steps through all rated stocks A-Z
         st.session_state["_symbol_chart_request"] = str(pick).split(" · ", 1)[0].strip()
     st.session_state["top_stock_search"] = None
 
@@ -347,6 +349,8 @@ with t_search:
     _names = result["Company Name"].fillna("").astype(str)
     search_labels = sorted(f"{sym} · {name}" if name else str(sym)
                            for sym, name in zip(result["Symbol"].astype(str), _names))
+    chart_label_by_symbol = {label.split(" · ", 1)[0]: label for label in search_labels}   # rated stocks only
+    chart_search_options = sorted(chart_label_by_symbol.values())
     st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock — symbol or company…",
                  key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
 with t_theme:
@@ -1696,6 +1700,7 @@ def chart_vcp_history(history: pd.DataFrame) -> pd.DataFrame:
 # --- VCP BOX END ---
 
 
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=60)
 def fetch_chart_payload(symbol: str, period: str) -> dict:
     """Fetch and calculate chart-only data in memory; no disk or repository writes."""
     history = load_chart_history(symbol, period)
@@ -1732,6 +1737,8 @@ def fetch_chart_payload(symbol: str, period: str) -> dict:
 def _clear_chart_request() -> None:
     st.session_state.pop("_symbol_chart_request", None)
     st.session_state.pop("symbol_chart_dialog_data", None)
+    st.session_state.pop("_chart_nav", None)
+    st.session_state.pop("_chart_prefetched", None)
 
 
 _DIALOG_HAS_DISMISS = True
@@ -1754,7 +1761,25 @@ def _dialog_title(symbol: str) -> str:
 
 
 _DIALOG_CSS = """<style>
-[data-testid="stDialog"] section[role="dialog"] h2{padding:8px 56px 0 20px;min-height:0}
+[data-testid="stDialog"] section[role="dialog"] h2{display:none}
+.st-key-chart_nav{padding:6px 44px 0 0}
+.st-key-chart_nav div[data-testid="stHorizontalBlock"]{gap:.45rem;align-items:center}
+[data-testid="stDialog"] section[role="dialog"]{background:var(--mp-surface);color:var(--mp-text)}
+[data-testid="stDialog"] section[role="dialog"] > button{color:var(--mp-text)}
+.st-key-chart_nav button{min-height:38px;background:var(--mp-surface2);color:var(--mp-text);border:1px solid var(--mp-line)}
+.st-key-chart_nav button:disabled{opacity:.45}
+.st-key-chart_nav .react-aria-ComboBox>div,.st-key-chart_nav [data-baseweb="select"]>div{background:var(--mp-surface2)!important;border:1px solid var(--mp-line)!important}
+.st-key-chart_nav input{color:var(--mp-text)!important;-webkit-text-fill-color:var(--mp-text)!important}
+.st-key-chart_nav input::placeholder{color:var(--mp-muted)!important;-webkit-text-fill-color:var(--mp-muted)!important;opacity:1}
+.st-key-chart_nav .mp-navpos{font-size:.8rem;color:var(--mp-muted);white-space:nowrap;line-height:1.2}
+.st-key-chart_nav .mp-navpos b{color:var(--mp-text)}
+@media(max-width:640px){
+  .st-key-chart_nav{padding-right:40px}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]{flex:0 0 auto!important;width:auto!important;min-width:0!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1){flex:1 1 auto!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(4){display:none}
+}
 [data-testid="stDialog"] section[role="dialog"] h2 p{font-size:.88rem;font-weight:500;line-height:1.35;opacity:.85}
 [data-testid="stDialog"] section[role="dialog"] h2 p strong{font-family:Georgia,"Times New Roman",serif;font-size:1.3rem;font-weight:800;letter-spacing:.01em;margin-right:6px}
 [data-testid="stDialog"] section[role="dialog"] h2 span{margin-right:0}
@@ -2008,9 +2033,82 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
     return info
 
 
+# ---------------- Chart dialog: search box, Previous / Next and neighbour pre-loading ----------------
+_CHART_PREFETCH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="chart-prefetch")
+
+
+def _chart_current_symbol(default: str = "") -> str:
+    """The stock the dialog is showing (search / arrows update the request while the dialog stays open)."""
+    return str(st.session_state.get("_symbol_chart_request") or default).strip().upper()
+
+
+def _chart_nav_context(current: str):
+    """(symbols, label) the arrows step through: the list the click came from, else every rated stock A-Z."""
+    nav = st.session_state.get("_chart_nav") or {}
+    symbols = [s for s in nav.get("list", []) if s in chart_label_by_symbol]
+    label = str(nav.get("label") or "").strip() or "list"
+    if current not in symbols:
+        symbols = sorted(chart_label_by_symbol)
+        label = "All rated stocks (A-Z)"
+        st.session_state["_chart_nav"] = {"list": symbols, "label": label}
+    return symbols, label
+
+
+def _chart_pick_from_search() -> None:
+    label = st.session_state.get("chart_dialog_search")
+    symbol = str(label or "").split(" · ", 1)[0].strip().upper()
+    if symbol in chart_label_by_symbol:
+        st.session_state["_symbol_chart_request"] = symbol
+
+
+def _chart_step(delta: int) -> None:
+    current = _chart_current_symbol()
+    symbols, _label = _chart_nav_context(current)
+    if current in symbols:
+        target = symbols.index(current) + delta
+        if 0 <= target < len(symbols):
+            st.session_state["_symbol_chart_request"] = symbols[target]
+
+
+def _prefetch_chart_payload(symbol: str, period: str) -> None:
+    try:
+        fetch_chart_payload(symbol, period)            # fills the shared cache; the next click is then instant
+    except Exception:
+        pass
+
+
+def _prefetch_neighbors(symbols, pos: int, period: str = "5y") -> None:
+    """Quietly load the next two and the previous stock so Previous / Next feel instant."""
+    done = st.session_state.setdefault("_chart_prefetched", set())
+    for j in (pos + 1, pos - 1, pos + 2):
+        if 0 <= j < len(symbols) and symbols[j] not in done:
+            done.add(symbols[j])
+            _CHART_PREFETCH_POOL.submit(_prefetch_chart_payload, symbols[j], period)
+
+
+def _chart_header(symbol: str):
+    """Search box + Previous / Next at the top of the chart dialog. Returns (symbols, position)."""
+    symbols, nav_label = _chart_nav_context(symbol)
+    pos = symbols.index(symbol) if symbol in symbols else 0
+    st.session_state["chart_dialog_search"] = chart_label_by_symbol.get(symbol, symbol)   # box always shows the open stock
+    with st.container(key="chart_nav"):
+        c_search, c_prev, c_next, c_pos = st.columns([6.2, 0.8, 0.8, 3.0], vertical_alignment="center")
+        c_search.selectbox("Search stock", chart_search_options, key="chart_dialog_search",
+                           label_visibility="collapsed", on_change=_chart_pick_from_search,
+                           placeholder="Search a Nifty Total Market stock — symbol or company…")
+        c_prev.button("◀", key="chart_nav_prev", on_click=_chart_step, args=(-1,), disabled=pos <= 0,
+                      width="stretch", help=f"Previous: {symbols[pos - 1]}" if pos > 0 else "Start of the list")
+        c_next.button("▶", key="chart_nav_next", on_click=_chart_step, args=(1,), disabled=pos >= len(symbols) - 1,
+                      width="stretch", help=f"Next: {symbols[pos + 1]}" if pos < len(symbols) - 1 else "End of the list")
+        c_pos.markdown(f'<div class="mp-navpos"><b>{pos + 1}</b> of {len(symbols)} · {_esc(nav_label)}</div>',
+                       unsafe_allow_html=True)
+    return symbols, pos
+
+
 def _show_symbol_chart_dialog(symbol: str) -> None:
-    symbol = str(symbol).strip().upper()
-    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact title row and spacing for this dialog
+    symbol = _chart_current_symbol(symbol)            # follows the search box / arrows while the dialog stays open
+    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact spacing for this dialog
+    nav_symbols, nav_pos = _chart_header(symbol) if symbol in chart_label_by_symbol else ([], 0)
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
     payload = st.session_state.get("symbol_chart_dialog_data")
     if not payload or payload.get("symbol") != symbol or payload.get("period") != period:
@@ -2083,6 +2181,8 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     # --- FUNDAMENTALS PANEL START (rollback-safe) ---
     fp.render_if_requested(symbol, company_name)
     # --- FUNDAMENTALS PANEL END ---
+    if nav_symbols:
+        _prefetch_neighbors(nav_symbols, nav_pos)
     if not _DIALOG_HAS_DISMISS and st.button("Close chart", key=f"close_chart_dialog_{symbol}"):
         _clear_chart_request()
         st.rerun()
@@ -2091,7 +2191,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
 def show_symbol_chart_dialog(symbol: str) -> None:
     """Open the chart dialog titled with the symbol and company; closing it clears the request."""
     global _DIALOG_HAS_DISMISS
-    title = _dialog_title(symbol)
+    title = "Stock chart"          # visually hidden: the search box at the top of the dialog replaces it
     try:
         decorator = st.dialog(title, width="large", on_dismiss=_clear_chart_request)
         _DIALOG_HAS_DISMISS = True
