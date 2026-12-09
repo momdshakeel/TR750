@@ -573,6 +573,23 @@ SPEC = {
     "Reason": dict(t="Reason", type="txt", pri=2, left=True),
     "Cash_After": dict(t="Cash after", type="money", pri=3),
     "Portfolio_Value": dict(t="Portfolio value", type="money", pri=1),
+    # --- MOMENTUM PORTFOLIO columns ---
+    "Momentum_Score": dict(t="Momentum score", type="bar", pri=1),
+    "Ret_12_1_%": dict(t="12-1M return", type="spct", pri=1),
+    "Ret_6M_%": dict(t="6M return", type="spct", pri=1),
+    "Vol_%": dict(t="Volatility", type="pct", pri=2),
+    "Risk_Adj_12_1": dict(t="Return / risk", type="n2", pri=2),
+    "Smoothness": dict(t="Smoothness", type="n1", pri=2),
+    "Near_High_%": dict(t="vs 52W high", type="spct", pri=2),
+    "Status": dict(t="Status", type="text", pri=1, left=True),
+    "Rank_Date": dict(t="Ranked on", type="date", pri=2, left=True),
+    "Eligible": dict(t="Eligible", type="n0", pri=2),
+    "Kept": dict(t="Kept", type="n0", pri=1),
+    "Entered": dict(t="Entered", type="n0", pri=1),
+    "Exited": dict(t="Exited", type="n0", pri=1),
+    "Entered_List": dict(t="Entered", type="txt", pri=2, left=True),
+    "Exited_List": dict(t="Exited", type="txt", pri=2, left=True),
+    "NAV_After": dict(t="Value after", type="money", pri=1),
     "Return_%": dict(t="Return", type="spct", pri=1),
     "Date": dict(t="Date", type="date", pri=1, left=True),
     "Scan_Date": dict(t="Price scan", type="date", pri=2, left=True),
@@ -672,6 +689,9 @@ COLS_PORTFOLIO = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Clo
 COLS_TRADES = ["Trade_Date", "Action", "Symbol", "Company Name", "Units", "Trade_Price",
                "Trade_Value", "Reason", "Cash_After"]
 COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names", "Scan_Date"]
+COLS_MOM_RANK = ["Rank", "Symbol", "Company Name", "Sector", "Momentum_Score", "Ret_12_1_%", "Ret_6M_%", "Vol_%",
+                 "Risk_Adj_12_1", "Smoothness", "Near_High_%", "Close", "Status"]
+COLS_MOM_HISTORY = ["Date", "Rank_Date", "Eligible", "Kept", "Entered", "Exited", "Entered_List", "Exited_List", "NAV_After"]
 # --- MODEL PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
 COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
