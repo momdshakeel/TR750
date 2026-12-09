@@ -1,0 +1,52 @@
+# Momentum Portfolio: marks the paper portfolio to market every weekday evening and rebalances it on the
+# first trading day of each month. It reads data/latest.csv (written by the Daily scan job), so it starts
+# after that job. A manual run builds the first portfolio on any day.
+name: Momentum portfolio
+
+on:
+  schedule:
+    - cron: "45 13 * * 1-5"      # 13:45 UTC = 7:15 pm IST, after the Daily scan (5:00 pm IST)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: momentum-portfolio
+  cancel-in-progress: false
+
+jobs:
+  momentum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Update the momentum portfolio
+        run: python momentum_portfolio.py
+
+      - name: Save the portfolio to the repository
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "scanner-bot@users.noreply.github.com"
+          git add data/momentum/
+          if git diff --cached --quiet; then
+            echo "No changes to save"
+          else
+            git commit -m "Update momentum portfolio"
+            for attempt in 1 2 3; do
+              git pull --rebase && git push && break
+              echo "Push failed (attempt $attempt), retrying..."; sleep 5
+            done
+          fi
