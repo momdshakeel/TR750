@@ -574,6 +574,7 @@ SPEC = {
     "Cash_After": dict(t="Cash after", type="money", pri=3),
     "Portfolio_Value": dict(t="Portfolio value", type="money", pri=1),
     # --- MOMENTUM PORTFOLIO columns ---
+    "Buy_Date": dict(t="Buy date", type="date", pri=1, left=True),
     "Momentum_Score": dict(t="Momentum score", type="bar", pri=1),
     "Ret_12_1_%": dict(t="12-1M return", type="spct", pri=1),
     "Ret_6M_%": dict(t="6M return", type="spct", pri=1),
@@ -689,6 +690,8 @@ COLS_PORTFOLIO = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Clo
 COLS_TRADES = ["Trade_Date", "Action", "Symbol", "Company Name", "Units", "Trade_Price",
                "Trade_Value", "Reason", "Cash_After"]
 COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names", "Scan_Date"]
+COLS_MOM_HOLDINGS = ["Symbol", "Company Name", "Sector", "Buy_Date", "Units", "Avg_Price", "Close", "Position_Value",
+                     "Weight_%", "P&L_%", "Days_Held"]
 COLS_MOM_RANK = ["Rank", "Symbol", "Company Name", "Sector", "Momentum_Score", "Ret_12_1_%", "Ret_6M_%", "Vol_%",
                  "Risk_Adj_12_1", "Smoothness", "Near_High_%", "Close", "Status"]
 COLS_MOM_HISTORY = ["Date", "Rank_Date", "Eligible", "Kept", "Entered", "Exited", "Entered_List", "Exited_List", "NAV_After"]

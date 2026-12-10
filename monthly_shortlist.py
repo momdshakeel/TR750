@@ -12,6 +12,7 @@ import pandas as pd
 
 import master_engine
 import nse500_rs_rating as m
+import scan_guard
 
 DATA_DIR = "data"
 OUT_DIR = os.path.join(DATA_DIR, "monthly")
@@ -91,6 +92,14 @@ def build_snapshot(frame, info, selection_date, size):
 def main():
     size = max(1, min(50, int(os.environ.get("MONTHLY_SHORTLIST_SIZE", DEFAULT_SIZE))))
     frame, info = m.load_saved_results(DATA_DIR)
+    ok, why = scan_guard.scan_is_end_of_day(info)
+    if not ok:                                            # never record selection prices from a live (intraday) scan
+        print(f"Monthly shortlist skipped: {why}. Run it again after the next end-of-day scan.")
+        return
+    stale = scan_guard.stale_symbols(info)
+    if stale:                                             # carried-forward prices are not day-end closes
+        frame = frame[~frame["Symbol"].astype(str).isin(stale)]
+        print(f"Left out {len(stale)} stocks whose day-end price was not available in the scan.")
     selection_date = datetime.now(IST).date().isoformat()
     snapshot = build_snapshot(frame, info, selection_date, size)
 

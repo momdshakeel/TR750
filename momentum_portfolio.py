@@ -26,6 +26,8 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
 
+import scan_guard
+
 DATA_DIR = "data"
 OUT_DIR = os.path.join(DATA_DIR, "momentum")
 OUT_FILE = os.path.join(OUT_DIR, "momentum_portfolio.json")
@@ -43,6 +45,10 @@ KEEP_REBALANCES = 36               # monthly records kept in the file
 MAX_NAV_ROWS = 2500                # daily value rows kept (about 10 years)
 SCORE_WEIGHTS = {"risk_adj": 0.35, "ret_6m": 0.25, "smooth": 0.20, "near_high": 0.20}
 EXCLUDED_SERIES = {"BE", "BZ", "BT", "ST", "SM", "RR", "IV"}   # trade-to-trade / SME / REIT / InvIT segments
+
+
+class StalePriceError(RuntimeError):
+    """A needed trade has no day-end price in today's scan; the rebalance is postponed to the next run."""
 
 
 # ------------------------------------------------------------------ small helpers
@@ -209,7 +215,7 @@ def choose_portfolio(ranked, held, price_of, nav, size=PORTFOLIO_SIZE, pool=CAND
         sector = row["Sector"]
         price = price_of(symbol)
         if not price or price <= 0:
-            skipped.append({"symbol": symbol, "rank": int(row["Rank"]), "reason": "No price in the latest scan"})
+            skipped.append({"symbol": symbol, "rank": int(row["Rank"]), "reason": "No day-end price in the latest scan"})
         elif price > slot:
             skipped.append({"symbol": symbol, "rank": int(row["Rank"]), "reason": "Price above one equal-weight slot"})
         elif max_per_sector and sector_count.get(sector, 0) >= max_per_sector:
@@ -263,8 +269,14 @@ def rank_date_for(close, trade_date, first_run):
     return valid[-1]
 
 
-def rebalance(state, ranked, prices, trade_date, rank_date, scan_date="", bench=None, late=False):
-    """Apply the monthly rule to `state` (mutates and returns it). Equal weight, whole shares, no costs."""
+def rebalance(state, ranked, prices, trade_date, rank_date, scan_date="", bench=None, late=False, stale=None,
+              scan_generated_at=""):
+    """Apply the monthly rule to `state` (mutates and returns it). Equal weight, whole shares, no costs.
+
+    `stale` = symbols whose scan close is a carried-forward price: they are never bought, and a rebalance that would have
+    to SELL one raises StalePriceError (nothing is changed) so it is retried on the next run with a real day-end close.
+    """
+    stale = set(stale or ())
     trade_date = str(trade_date)[:10]
     holdings = {h["symbol"]: dict(h) for h in state.get("holdings", []) or []}
     cash = float(state.get("cash", 0) or 0)
@@ -274,10 +286,14 @@ def rebalance(state, ranked, prices, trade_date, rank_date, scan_date="", bench=
 
     nav_before = cash + sum(float(h.get("units", 0)) * price(s) for s, h in holdings.items())
     size = int(state.get("settings", {}).get("size", PORTFOLIO_SIZE))
-    plan = choose_portfolio(ranked, list(holdings), lambda s: (prices.get(s) or {}).get("price"), nav_before, size=size,
+    plan = choose_portfolio(ranked, list(holdings), lambda s: None if s in stale else (prices.get(s) or {}).get("price"),
+                            nav_before, size=size,
                             pool=int(state.get("settings", {}).get("pool", CANDIDATE_POOL)),
                             max_per_sector=int(state.get("settings", {}).get("max_per_sector", MAX_PER_SECTOR)))
     slot, rank_of = plan["slot"], plan["rank_of"]
+    blocked = sorted(e["symbol"] for e in plan["exits"] if e["symbol"] in stale)
+    if blocked:
+        raise StalePriceError("no day-end price yet for " + ", ".join(blocked) + " (needs to be sold)")
     trades = []
 
     def record(symbol, action, units, px, reason):
@@ -295,6 +311,8 @@ def rebalance(state, ranked, prices, trade_date, rank_date, scan_date="", bench=
         record(symbol, "SELL", units, px, item["reason"])
 
     for symbol in plan["kept"]:                                      # 2) trim / top-up the keepers to equal weight
+        if symbol in stale:
+            continue                                                 # no day-end price today: leave the position as it is
         holding, px = holdings[symbol], price(symbol)
         held_units = int(holding.get("units", 0))
         delta = max(1, int(slot / px)) - held_units
@@ -347,7 +365,7 @@ def rebalance(state, ranked, prices, trade_date, rank_date, scan_date="", bench=
                           "smooth": _num(row["Smoothness"]), "near_high": _num(row["Near_High_%"]),
                           "close": _num(row["Close"]), "status": status, "note": reason})
     record_row = {"date": trade_date, "month": month, "rank_date": str(rank_date)[:10], "scan_date": str(scan_date or trade_date)[:10],
-                  "late": bool(late), "eligible": int(len(ranked)), "nav_before": _money(nav_before), "nav_after": _money(nav_after),
+                  "late": bool(late), "scan_generated_at": str(scan_generated_at or ""), "eligible": int(len(ranked)), "nav_before": _money(nav_before), "nav_after": _money(nav_after),
                   "kept": list(plan["kept"]), "entered": entered, "exited": [dict(e) for e in plan["exits"]],
                   "skipped": plan["skipped"], "pool": pool_rows}
     state["cash"] = _money(cash)
@@ -457,6 +475,11 @@ def main():
     scan_date = str(info.get("as_of", ""))[:10]
     if not scan_date:
         raise RuntimeError("The saved scan has no as_of date.")
+    ok, why_not = scan_guard.scan_is_end_of_day(info)
+    if not ok:                                       # trade and mark only from day-end closes, never live prices
+        print(f"Momentum portfolio skipped: {why_not}. It will run on the next end-of-day scan.")
+        return
+    stale = scan_guard.stale_symbols(info)
     prices = price_map(frame)
     state = load_state()
     force = os.environ.get("MOMENTUM_REBALANCE_NOW", "").lower() in {"1", "true", "yes"}
@@ -476,7 +499,7 @@ def main():
 
     import quant_momentum as qm
 
-    universe = eligible_stocks(frame)
+    universe = eligible_stocks(frame[~frame["Symbol"].astype(str).isin(stale)] if stale else frame)
     if universe.empty:
         raise RuntimeError("No eligible stocks in the saved scan.")
     print(f"Momentum portfolio rebalance for {scan_date}: {why}. Ranking {len(universe)} eligible stocks...")
@@ -490,7 +513,12 @@ def main():
         capital = float(os.environ.get("MOMENTUM_PORTFOLIO_CAPITAL", START_CAPITAL))
         state = new_state(capital, scan_date)
     late = (not first_run) and int(scan_date[8:10]) > LATE_AFTER_DAY
-    state = rebalance(state, ranked, prices, scan_date, rank_date, scan_date, bench, late)
+    try:
+        state = rebalance(state, ranked, prices, scan_date, rank_date, scan_date, bench, late, stale,
+                          str(info.get("generated_at", "")))
+    except StalePriceError as error:
+        print(f"Momentum portfolio rebalance postponed: {error}. The saved portfolio is unchanged; the next run retries.")
+        return
     save_state(state)
     record = state["rebalances"][-1]
     summ = summary(state)

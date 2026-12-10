@@ -3149,6 +3149,7 @@ elif active_screen == "momentum_pf":
         mom_prices = portfolio.price_map(result)
         msum = mom_pf.summary(mstate)
         m_holdings = portfolio.holdings_frame(mstate, mom_prices)
+        m_holdings["Buy_Date"] = m_holdings["Symbol"].map({h["symbol"]: h.get("buy_date", "") for h in mstate["holdings"]})
         m_trades = portfolio.trades_frame(mstate)
         m_nav = mom_pf.nav_frame(mstate)
         m_last = (mstate.get("rebalances") or [{}])[-1]
@@ -3170,7 +3171,8 @@ elif active_screen == "momentum_pf":
         ui.kpis(m_cards)
         st.caption(f"Paper portfolio, no real money · top {mom_pf.CANDIDATE_POOL} by momentum are the candidates, "
                    f"{mom_pf.PORTFOLIO_SIZE} held at equal weight · no brokerage, slippage or taxes · "
-                   f"value as of {ui.fmt_day(msum['last_date'])}.")
+                   f"value as of the day-end close of {ui.fmt_day(msum['last_date'])}. Buy prices are the day-end close on "
+                   "the buy date; the scan is only used after the market has closed.")
 
         if len(m_nav) >= 2:
             lines = m_nav.melt(id_vars="Date", value_vars=["Portfolio_Index", "Benchmark_Index"],
@@ -3190,9 +3192,11 @@ elif active_screen == "momentum_pf":
 
         t_hold, t_rank, t_trade, t_hist = st.tabs(["Holdings", f"Top {mom_pf.CANDIDATE_POOL} ranking", "Trade log", "Rebalance history"])
         with t_hold:
-            ui.table(m_holdings, ui.COLS_PORTFOLIO, ("Position_Value", -1), font, density,
-                     titles={"Avg_Price": "Avg price", "Position_Value": "Position value", "Weight_%": "Weight",
-                             "P&L_%": "P&L", "Days_Held": "Days held"},
+            st.caption("**Buy price** = day-end close on the **Buy date** (average if topped up). **Day-end close** = the latest "
+                       "completed session. P&L compares the two.")
+            ui.table(m_holdings, ui.COLS_MOM_HOLDINGS, ("Position_Value", -1), font, density,
+                     titles={"Avg_Price": "Buy price", "Close": "Day-end close", "Position_Value": "Position value",
+                             "Weight_%": "Weight", "P&L_%": "P&L", "Days_Held": "Days held"},
                      search_keys=["Symbol", "Company Name"])
             st.download_button("⬇️ Download holdings CSV", m_holdings.to_csv(index=False).encode("utf-8"),
                                file_name=f"momentum_portfolio_holdings_{m_last_date}.csv", mime="text/csv",

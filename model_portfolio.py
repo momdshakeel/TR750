@@ -367,9 +367,21 @@ def main():
         print(f"{today} is not in the first week of the month; scheduled rebalance skipped.")
         return
 
+    import scan_guard
+
     frame, info = m.load_saved_results(DATA_DIR)
+    ok, why = scan_guard.scan_is_end_of_day(info)
+    if not ok:                                            # trades must be filled at day-end closes only
+        print(f"Model portfolio skipped: {why}. Run it again after the next end-of-day scan.")
+        return
+    stale = scan_guard.stale_symbols(info)
     prices = price_map(frame)
     snapshot = latest_monthly_snapshot()
+    involved = {str(r.get("Symbol", "")) for r in (snapshot.get("rows") or [])[:MAX_HOLDINGS]} | \
+               {h.get("symbol", "") for h in (state.get("holdings") or [])}
+    if stale & involved:                                  # a needed trade would use a carried-forward price: wait a day
+        print(f"Model portfolio waiting: no day-end price yet for {', '.join(sorted(stale & involved))}. Rebalance skipped.")
+        return
     if state and str(snapshot.get("date", ""))[:7] != today.strftime("%Y-%m"):
         print(f"Latest Monthly Shortlist is {str(snapshot.get('date', ''))[:10]}, not this month; "
               "run the Monthly shortlist job first. Rebalance skipped.")
