@@ -1406,7 +1406,7 @@ function setRange(r){
 function setTF(t){
   if(t===tf)return;
   writeSaved(serializeDraw());
-  tf=t;data=aggregate(t);document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  tf=t;savePrefs();data=aggregate(t);document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   rsBase=0;chart.setPeriod({span:1,type:PERIOD[t]});
   setTimeout(()=>{
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
@@ -1608,9 +1608,9 @@ function start(){
       return out;
     }});}catch(e){}
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setFormatter(MP_FORMATTER);chart.setStyles(chartStyles());
-  chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
+  chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]||'day'});
   chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
-  ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
+  ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>{if(on[k])IND[k]();});   // only the indicators that were left on
   setType($('ctype').value);   // default chart type = whatever the dropdown has selected (HLC bars)
   if(on.cross){try{IND.cross();}catch(e){}}   // SMA 10/20 cross arrows (chip default ON)
   chart.subscribeAction('onCrosshairChange',c=>{
@@ -1629,8 +1629,30 @@ function start(){
   },250);
   new ResizeObserver(()=>{chart.resize();setRange(rng);}).observe($('chart'));
 }
+/* ---------- remembered chart settings: chips, chart type, timeframe and range survive switching to another stock ---------- */
+const PREF_KEY='mp_chart_prefs_v1';
+function loadPrefs(){
+  let p=null;
+  try{if(window.parent&&window.parent.__mpChartPrefs)p=window.parent.__mpChartPrefs;}catch(e){}    // in memory while the page stays open
+  if(!p){try{p=JSON.parse(localStorage.getItem(PREF_KEY)||'null');}catch(e){}}                     // and across page reloads
+  return p&&typeof p==='object'?p:{};
+}
+function savePrefs(){
+  const p={on:Object.assign({},on),type:$('ctype').value,tf:tf,rng:rng};
+  try{window.parent.__mpChartPrefs=p;}catch(e){}
+  try{localStorage.setItem(PREF_KEY,JSON.stringify(p));}catch(e){}
+}
+(function applySavedPrefs(){
+  const sv=loadPrefs();
+  if(sv.on)Object.keys(on).forEach(k=>{if(typeof sv.on[k]==='boolean')on[k]=sv.on[k];});
+  Object.keys(on).forEach(k=>{const el=$('t_'+k);if(el)el.classList.toggle('on',!!on[k]);});
+  if(sv.type&&Array.from($('ctype').options).some(o=>o.value===sv.type))$('ctype').value=sv.type;
+  if(sv.tf==='W'||sv.tf==='M'){tf=sv.tf;data=aggregate(tf);}
+  document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf));
+  if(RLIST.includes(sv.rng))rng=sv.rng;
+})();
 $('rng').innerHTML=RLIST.map(r=>'<button type="button" data-r="'+r+'">'+r+'</button>').join('');
-$('rng').onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r)setRange(r);};
+$('rng').onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r){setRange(r);savePrefs();}};
 $('tf').onclick=e=>{const t=e.target.dataset&&e.target.dataset.t;if(t&&t!==tf)setTF(t);};
 function barStyle(hide){
   const c=hide?'rgba(0,0,0,0)':null,g='#94a3b8';
@@ -1643,11 +1665,11 @@ function setType(v){
   try{chart.removeIndicator({name:'MP_HLC'});}catch(e){}
   if(hlc)chart.createIndicator({name:'MP_HLC',paneId:'candle_pane',createTooltipDataSource:BLANK},true);
 }
-$('ctype').onchange=e=>setType(e.target.value);
+$('ctype').onchange=e=>{setType(e.target.value);savePrefs();};
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 ['s10','s20','s50','s150','s200','cross','vol','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
-  on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
+  on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);savePrefs();
   if(k==='cross'){try{if(on[k])IND.cross();else dropInd(k);}catch(e){}return;}
   /* --- VCP BOX START (rollback-safe toggle) --- */
   if(k==='vcp'){drawVcp();return;}
