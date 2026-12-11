@@ -1,6 +1,6 @@
 {
   "as_of": "2026-12-10",
-  "generated_at": "2026-12-11T09:28:47+05:30",
+  "generated_at": "2026-12-11T10:05:32+05:30",
   "rated": 728,
   "liquid": 652,
   "universe": 750,
@@ -314,5 +314,5 @@
     "ZYDUSWELL"
   ],
   "intraday_bar_dropped": true,
-  "seconds": 55
+  "seconds": 68
 }
