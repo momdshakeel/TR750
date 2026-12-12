@@ -1783,9 +1783,19 @@ def _dialog_title(symbol: str) -> str:
     return "  ".join(parts)
 
 
+_DIALOG_MAX_CSS = """<style>
+[data-testid="stDialog"]{padding:8px 0!important}
+[data-testid="stDialog"] > div{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;margin:0 8px!important;
+  height:calc(100vh - 16px)!important;max-height:calc(100vh - 16px)!important}
+[data-testid="stDialog"] section[role="dialog"]{width:100%!important;max-width:100%!important;height:100%!important;max-height:100%!important}
+</style>"""
+
 _DIALOG_CSS = """<style>
 [data-testid="stDialog"] section[role="dialog"] h2{display:none}
-.st-key-chart_nav{padding:6px 44px 0 0}
+.st-key-chart_nav{padding:6px 44px 0 0;position:relative}
+.st-key-chart_max{position:absolute;top:6px;right:34px;width:auto;z-index:5}
+.st-key-chart_max button{width:38px;min-height:38px;padding:0;border-radius:10px}
+.st-key-chart_max button p{display:none}
 .st-key-chart_nav div[data-testid="stHorizontalBlock"]{gap:.45rem;align-items:center}
 [data-testid="stDialog"] section[role="dialog"]{background:var(--mp-surface);color:var(--mp-text)}
 [data-testid="stDialog"] section[role="dialog"] > button{color:var(--mp-text)}
@@ -1797,6 +1807,7 @@ _DIALOG_CSS = """<style>
 .st-key-chart_nav .mp-navpos{font-size:.8rem;color:var(--mp-muted);white-space:nowrap;line-height:1.2}
 .st-key-chart_nav .mp-navpos b{color:var(--mp-text)}
 @media(max-width:640px){
+  .st-key-chart_max{display:none}                      /* the dialog is already near full-screen on a phone */
   .st-key-chart_nav{padding-right:40px}
   .st-key-chart_nav div[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}
   .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]{flex:0 0 auto!important;width:auto!important;min-width:0!important}
@@ -2109,6 +2120,10 @@ def _prefetch_neighbors(symbols, pos: int, period: str = "5y") -> None:
             _CHART_PREFETCH_POOL.submit(_prefetch_chart_payload, symbols[j], period)
 
 
+def _toggle_chart_max() -> None:
+    st.session_state["chart_dialog_max"] = not st.session_state.get("chart_dialog_max", False)
+
+
 def _chart_header(symbol: str):
     """Search box + Previous / Next at the top of the chart dialog. Returns (symbols, position)."""
     symbols, nav_label = _chart_nav_context(symbol)
@@ -2125,12 +2140,23 @@ def _chart_header(symbol: str):
                       width="stretch", help=f"Next: {symbols[pos + 1]}" if pos < len(symbols) - 1 else "End of the list")
         c_pos.markdown(f'<div class="mp-navpos"><b>{pos + 1}</b> of {len(symbols)} · {_esc(nav_label)}</div>',
                        unsafe_allow_html=True)
+        maximized = bool(st.session_state.get("chart_dialog_max", False))
+        with st.container(key="chart_max"):                       # sits right next to the dialog's own close (x) button
+            tip = "Restore the chart to its normal size" if maximized else "Maximize the chart to fill the window"
+            try:
+                st.button("Restore" if maximized else "Maximize", key="chart_max_btn", on_click=_toggle_chart_max, help=tip,
+                          icon=":material/close_fullscreen:" if maximized else ":material/open_in_full:")
+            except TypeError:                                     # older Streamlit without button icons
+                st.button("🗗" if maximized else "⛶", key="chart_max_btn", on_click=_toggle_chart_max, help=tip)
     return symbols, pos
 
 
 def _show_symbol_chart_dialog(symbol: str) -> None:
     symbol = _chart_current_symbol(symbol)            # follows the search box / arrows while the dialog stays open
     st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact spacing for this dialog
+    chart_max = bool(st.session_state.get("chart_dialog_max", False))
+    if chart_max:
+        st.markdown(_DIALOG_MAX_CSS, unsafe_allow_html=True)
     nav_symbols, nav_pos = _chart_header(symbol) if symbol in chart_label_by_symbol else ([], 0)
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
     payload = st.session_state.get("symbol_chart_dialog_data")
@@ -2194,6 +2220,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
         # --- FUNDAMENTALS PANEL END ---
         ui.chart_explorer(bars, symbol, "", "", 0.0,
                           payload["base_history"], visible_window="1Y", info=info, footer=footer,
+                          fit=chart_max, height=1400 if chart_max else 760,
                           # --- VCP BOX START (rollback-safe chart overlay) ---
                           vcp_history=vcp_records,
                           # --- VCP BOX END ---

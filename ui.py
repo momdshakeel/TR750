@@ -1421,7 +1421,7 @@ function start(){
   $('ft').textContent=P.footer||'';
   if(!window.klinecharts){$('chart').innerHTML='<div class="err">Chart library did not load. Check the network and reload.</div>';return;}
   try{const f=window.frameElement;if(f){const vh=window.parent.innerHeight||0;
-    if(vh){const h=Math.max(560,Math.min(Math.round(vh*(((window.parent.innerWidth)||innerWidth)<560?.95:.82)),P.height||760));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
+    if(vh){const top=Math.round(f.getBoundingClientRect().top);const h=P.fit?Math.max(560,vh-Math.max(top,0)-20):Math.max(560,Math.min(Math.round(vh*(((window.parent.innerWidth)||innerWidth)<560?.95:.82)),P.height||760));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
   const bench=(I&&I.benchmark)||'index';
   try{klinecharts.registerIndicator({name:'MP_RS_LINE',shortName:'RS',series:'normal',precision:1,
     figures:[{key:'rs',title:'',type:'line',styles:()=>({color:dark?'#4ade80':'#15803d',size:1.6})},
@@ -1708,7 +1708,7 @@ start();
 
 def chart_explorer(bars, symbol: str, base_start: str, base_end: str, pivot: float,
                    base_history=None, vcp_history=None, darvas_history=None, visible_window="1Y", height: int = 760,
-                   info=None, footer: str = "") -> None:
+                   info=None, footer: str = "", fit: bool = False) -> None:
     """Render the transient stock chart: header, D/W/M, range buttons, indicator toggles,
     numbered base boxes, scanner VCP pivot boxes from the last 12 months, Darvas boxes, volume and RS-line panes.
     Everything is drawn in the browser from the bars passed in, so switching timeframe or range
@@ -1741,6 +1741,6 @@ def chart_explorer(bars, symbol: str, base_start: str, base_end: str, pivot: flo
                           "darvas": darvas,
                           # --- DARVAS BOX END ---
                           "range": window,
-                          "height": int(height), "info": info, "footer": footer}).replace("</", "<\\/")
+                          "height": int(height), "fit": bool(fit), "info": info, "footer": footer}).replace("</", "<\\/")
     html = _CHART_HTML.replace("__KLINE_SRC__", _KLINE_SRC).replace("__PAYLOAD__", payload)
     _embed(html, int(height))
