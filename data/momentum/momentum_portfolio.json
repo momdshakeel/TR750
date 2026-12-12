@@ -13,8 +13,8 @@
    "avg_price": 929.9,
    "cost": 24177.4,
    "buy_date": "2026-12-08",
-   "last_price": 927.9,
-   "last_price_date": "2026-12-10"
+   "last_price": 918.3,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "SANSERA",
@@ -24,8 +24,8 @@
    "avg_price": 5132.6,
    "cost": 20530.4,
    "buy_date": "2026-12-08",
-   "last_price": 5391.8,
-   "last_price_date": "2026-12-10"
+   "last_price": 5363.5,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "LAURUSLABS",
@@ -36,7 +36,7 @@
    "cost": 24768.0,
    "buy_date": "2026-12-08",
    "last_price": 2740.0,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "CUPID",
@@ -47,7 +47,7 @@
    "cost": 24956.25,
    "buy_date": "2026-12-08",
    "last_price": 470.1,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "ATHERENERG",
@@ -58,7 +58,7 @@
    "cost": 23240.4,
    "buy_date": "2026-12-08",
    "last_price": 2035.0,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "MBAPL",
@@ -68,8 +68,8 @@
    "avg_price": 194.72,
    "cost": 24924.16,
    "buy_date": "2026-12-08",
-   "last_price": 193.2,
-   "last_price_date": "2026-12-10"
+   "last_price": 192.96,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "ANANDRATHI",
@@ -80,7 +80,7 @@
    "cost": 24400.0,
    "buy_date": "2026-12-08",
    "last_price": 2437.0,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "DIVISLAB",
@@ -91,7 +91,7 @@
    "cost": 12875.0,
    "buy_date": "2026-12-08",
    "last_price": 12733.0,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "NEOGEN",
@@ -101,8 +101,8 @@
    "avg_price": 3025.0,
    "cost": 24200.0,
    "buy_date": "2026-12-08",
-   "last_price": 3044.6,
-   "last_price_date": "2026-12-10"
+   "last_price": 3071.1,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "RUBICON",
@@ -112,8 +112,8 @@
    "avg_price": 1970.0,
    "cost": 23640.0,
    "buy_date": "2026-12-08",
-   "last_price": 1977.8,
-   "last_price_date": "2026-12-10"
+   "last_price": 1987.2,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "SIGMAADV",
@@ -124,7 +124,7 @@
    "cost": 24316.75,
    "buy_date": "2026-12-08",
    "last_price": 1007.3,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "AKUMS",
@@ -134,8 +134,8 @@
    "avg_price": 869.15,
    "cost": 24336.2,
    "buy_date": "2026-12-08",
-   "last_price": 901.9,
-   "last_price_date": "2026-12-10"
+   "last_price": 909.95,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "SAILIFE",
@@ -145,8 +145,8 @@
    "avg_price": 1982.3,
    "cost": 23787.6,
    "buy_date": "2026-12-08",
-   "last_price": 2004.2,
-   "last_price_date": "2026-12-10"
+   "last_price": 2031.9,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "INOXINDIA",
@@ -156,8 +156,8 @@
    "avg_price": 2319.1,
    "cost": 23191.0,
    "buy_date": "2026-12-08",
-   "last_price": 2370.0,
-   "last_price_date": "2026-12-10"
+   "last_price": 2303.3,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "MCX",
@@ -168,7 +168,7 @@
    "cost": 24432.0,
    "buy_date": "2026-12-08",
    "last_price": 4100.0,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "QPOWER",
@@ -179,7 +179,7 @@
    "cost": 24109.4,
    "buy_date": "2026-12-08",
    "last_price": 1663.4,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "NAVINFLUOR",
@@ -189,8 +189,8 @@
    "avg_price": 11049.0,
    "cost": 22098.0,
    "buy_date": "2026-12-08",
-   "last_price": 11508.0,
-   "last_price_date": "2026-12-10"
+   "last_price": 11450.0,
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "WELSPUNLIV",
@@ -201,7 +201,7 @@
    "cost": 24790.65,
    "buy_date": "2026-12-08",
    "last_price": 290.95,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "THELEELA",
@@ -212,7 +212,7 @@
    "cost": 24634.75,
    "buy_date": "2026-12-08",
    "last_price": 729.15,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   },
   {
    "symbol": "KMEW",
@@ -223,7 +223,7 @@
    "cost": 24829.0,
    "buy_date": "2026-12-08",
    "last_price": 707.1,
-   "last_price_date": "2026-12-10"
+   "last_price_date": "2026-12-11"
   }
  ],
  "trades": [
@@ -507,6 +507,15 @@
    "names": 20,
    "return_pct": 0.99,
    "bench": 24111.9
+  },
+  {
+   "date": "2026-12-11",
+   "nav": 504676.72,
+   "cash": 31763.04,
+   "holdings_value": 472913.68,
+   "names": 20,
+   "return_pct": 0.94,
+   "bench": 24227.25
   }
  ],
  "rebalances": [
