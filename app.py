@@ -1787,7 +1787,10 @@ _DIALOG_MAX_CSS = """<style>
 [data-testid="stDialog"]{padding:8px 0!important}
 [data-testid="stDialog"] > div{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;margin:0 8px!important;
   height:calc(100vh - 16px)!important;max-height:calc(100vh - 16px)!important}
-[data-testid="stDialog"] section[role="dialog"]{width:100%!important;max-width:100%!important;height:100%!important;max-height:100%!important}
+[data-testid="stDialog"] section[role="dialog"]{width:100%!important;max-width:100%!important;height:100%!important;max-height:100%!important;overflow:hidden!important}
+/* the content area scrolls inside the fixed-height dialog, so the tables below the chart stay reachable */
+[data-testid="stDialog"] section[role="dialog"] > div{flex:1 1 auto;min-height:0;overflow-y:auto!important}
+[data-testid="stDialog"] [data-testid="stLayoutWrapper"]:has(> .st-key-chart_nav){position:sticky;top:0;z-index:20;background:var(--mp-surface);padding-bottom:6px}
 </style>"""
 
 _DIALOG_CSS = """<style>

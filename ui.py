@@ -1022,6 +1022,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
  <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
  <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
+ <button class="chip on" id="t_tables" style="display:none;--c:#64748b" title="Jump down to the base history, VCP pivot and Darvas box tables below the chart"><i class="b"></i>▼ Tables</button>
 </div>
 </div>
 <div id="wrap">
@@ -1642,6 +1643,21 @@ function savePrefs(){
   try{window.parent.__mpChartPrefs=p;}catch(e){}
   try{localStorage.setItem(PREF_KEY,JSON.stringify(p));}catch(e){}
 }
+(function tablesButton(){
+  const btn=$('t_tables');
+  if(!P.fit||!btn)return;                          // only shown when the chart dialog is maximized
+  btn.style.display='';
+  btn.onclick=()=>{
+    try{
+      const pd=window.parent.document,f=window.frameElement;
+      const sc=pd.querySelector('[data-testid="stDialog"] section[role="dialog"] > div');
+      const nav=pd.querySelector('.st-key-chart_nav');
+      if(!sc||!f)return;
+      const top=f.getBoundingClientRect().bottom-sc.getBoundingClientRect().top+sc.scrollTop-(nav?nav.getBoundingClientRect().height:0)-6;
+      sc.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+    }catch(e){}
+  };
+})();
 (function applySavedPrefs(){
   const sv=loadPrefs();
   if(sv.on)Object.keys(on).forEach(k=>{if(typeof sv.on[k]==='boolean')on[k]=sv.on[k];});
