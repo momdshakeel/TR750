@@ -992,6 +992,17 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 .chip.on{opacity:1;background:var(--soft)}
 #wrap{position:relative;flex:1;min-height:240px}
 #chart{position:absolute;inset:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
+#hv{position:fixed;display:none;z-index:60;pointer-events:none;min-width:178px;max-width:270px;padding:8px 10px 8px;border-radius:10px;
+  background:color-mix(in srgb,var(--bg) 96%,transparent);border:1px solid var(--line);box-shadow:0 10px 28px rgba(0,0,0,.20);
+  font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--fg)}
+#hv .hv-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:800;padding-bottom:4px;margin-bottom:3px;border-bottom:1px solid var(--line)}
+#hv .hv-h span{font-weight:700}
+#hv .hv-r{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#hv .hv-k{display:flex;align-items:center;gap:6px;opacity:.8}
+#hv .hv-k i{display:inline-block;width:10px;height:3px;border-radius:2px;flex:none}
+#hv .hv-r b{font-weight:800}
+#hv .hv-s{margin-top:3px;padding-top:3px;border-top:1px dashed var(--line)}
+#hv .hv-t{display:inline-block;padding:0 6px;border-radius:5px;font-size:10px;font-weight:800;color:#fff}
 #lg{position:absolute;left:10px;right:auto;top:7px;z-index:3;pointer-events:none;font-size:11.5px;line-height:1.5;max-width:calc(100% - 92px);text-align:left}
 #lg>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lg .m{opacity:.82;margin-left:6px}#lg .dt{font-weight:600;margin-right:4px}
@@ -1023,6 +1034,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
  <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
  <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
+ <button class="chip on" id="t_hover" style="--c:#0ea5e9" title="Small info box next to the cursor with the SMA, RS line and volume values of the candle you hover (only for the indicators that are switched on)"><i class="b"></i>Hover info</button>
  <button class="chip on" id="t_tables" style="display:none;--c:#64748b" title="Jump down to the base history, VCP pivot and Darvas box tables below the chart"><i class="b"></i>▼ Tables</button>
 </div>
 </div>
@@ -1051,7 +1063,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
     <button type="button" id="uhide" title="Hide or show your drawings">🙈 Hide drawing</button>
   </div>
 </div>
-<div id="lg"></div><div id="chart"></div></div>
+<div id="lg"></div><div id="chart"></div></div><div id="hv"></div>
 <div id="ft"></div>
 <script src="__KLINE_SRC__"></script>
 <script>
@@ -1061,7 +1073,7 @@ const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
 const MAS=[10,20,50,150,200];
-const on={s10:true,s20:true,s50:true,s150:true,s200:true,cross:true,vol:true,hve:false,rs:true,vcp:true,base:true,darvas:true};
+const on={s10:true,s20:true,s50:true,s150:true,s200:true,cross:true,vol:true,hve:false,hover:true,rs:true,vcp:true,base:true,darvas:true};
 const DRAW_GID='mpDraw';
 const TOOLS={
   trend:{name:'segment',styles:{line:{color:'#f59e0b',size:1.8}}},
@@ -1179,6 +1191,70 @@ function hvLabel(ctx,x,yTop,txt,bg,size){
   ctx.lineTo(x+3,b);ctx.lineTo(x,b+4);ctx.lineTo(x-3,b);ctx.lineTo(l+rad,b);ctx.arcTo(l,b,l,b-rad,rad);ctx.lineTo(l,top+rad);ctx.arcTo(l,top,l+rad,top,rad);ctx.closePath();
   ctx.fillStyle=bg;ctx.fill();ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1;ctx.stroke();
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,top+ph/2+.5);
+}
+
+/* ---------- hover info box: values of the hovered candle for the indicators that are switched on ---------- */
+const HOVER_SMA=[10,20,50,150,200];
+let hvCache={key:'',sma:{},hv:null},hoverIdx=-1,hoverSig='',mouseX=0,mouseY=0;
+function hoverArrays(){
+  const n=data.length,key=n+'|'+(n?data[0].timestamp+'|'+data[n-1].timestamp+'|'+tf+'|'+data[n-1].close:'');
+  if(hvCache.key===key)return hvCache;
+  const sma={};
+  HOVER_SMA.forEach(N=>{const a=new Array(n).fill(null);let sum=0;
+    for(let i=0;i<n;i++){sum+=data[i].close;if(i>=N)sum-=data[i-N].close;if(i>=N-1)a[i]=sum/N;}sma[N]=a;});
+  hvCache={key:key,sma:sma,hv:hvolCompute(data)};return hvCache;
+}
+function lakhCr(v){                                   // Indian units: 1 L = 1,00,000 and 1 Cr = 1,00,00,000
+  v=Number(v)||0;
+  if(v>=1e7)return (v/1e7).toFixed(2)+' Cr';
+  if(v>=1e5)return (v/1e5).toFixed(2)+' L';
+  return Math.round(v).toLocaleString('en-IN');
+}
+function hoverHtml(i){
+  const b=data[i];if(!b)return '';const A=hoverArrays();
+  const prev=i>0?data[i-1].close:null,chg=prev?(b.close/prev-1)*100:null;
+  const chgTxt=chg==null?'':' <span style="color:'+(chg>=0?pal.up:pal.dn)+'">'+(chg>=0?'+':'')+chg.toFixed(2)+'%</span>';
+  let h='<div class="hv-h"><div>'+dayText(b.timestamp)+'</div><div>'+b.close.toFixed(2)+chgTxt+'</div></div>';
+  const row=(col,label,val)=>'<div class="hv-r"><span class="hv-k"><i style="background:'+col+'"></i>'+label+'</span><b>'+val+'</b></div>';
+  let any=false;
+  HOVER_SMA.forEach(N=>{if(!on['s'+N])return;any=true;
+    const v=A.sma[N][i];
+    h+=row(pal['s'+N],'SMA '+N,v==null?'–':v.toFixed(2));});
+  if(on.rs){
+    let r=null;try{const ind=chart.getIndicators({name:'MP_RS_LINE'})[0];r=ind&&ind.result&&ind.result[i];}catch(e){}
+    any=true;
+    if(r&&r.rs!=null){
+      h+='<div class="hv-s"></div>'+row('#16a34a','RS line',(r.rs>=0?'+':'')+r.rs.toFixed(1)+'%');
+      if(r.dot!=null)h+='<div class="hv-r"><span class="hv-k">RS line at a new high</span><b style="color:#2563eb">●</b></div>';
+    }else h+='<div class="hv-s"></div>'+row('#16a34a','RS line','–');
+  }
+  if(on.vol||on.hve){
+    any=true;const r=A.hv[i],ma=r.ma,up=b.close>=b.open;
+    const col=on.hve?hvColor(r).replace(/,[.\d]+\)$/,',1)'):(up?pal.up:pal.dn);
+    h+='<div class="hv-s"></div>'+row(col,'Volume',lakhCr(b.volume||0));
+    h+=row(pal.hvMA,'Vol avg '+HV_MA,ma==null?'–':lakhCr(ma)+(ma>0&&b.volume?' <span style="opacity:.7;font-weight:700">('+(b.volume/ma).toFixed(1)+'×)</span>':''));
+    if(on.hve&&r.kind>=1&&r.kind<=3){
+      const tag=['','HVQ','HVY','HVE'][r.kind],bg=['','#008080','#000080','#000000'][r.kind];
+      h+='<div class="hv-r" style="margin-top:2px"><span class="hv-k">Volume milestone</span><span class="hv-t" style="background:'+bg+'">'+tag+'</span></div>';
+    }
+  }
+  return h;
+}
+function hideHover(){const el=$('hv');if(el)el.style.display='none';hoverIdx=-1;}
+function placeHover(){
+  const el=$('hv');if(!el||el.style.display==='none')return;
+  const w=el.offsetWidth,hgt=el.offsetHeight,vw=window.innerWidth,vh=window.innerHeight;
+  let x=mouseX+18,y=mouseY+18;
+  if(x+w>vw-6)x=mouseX-w-18;                          // flip to the left near the right edge
+  if(y+hgt>vh-6)y=vh-hgt-6;                           // and keep it inside the window vertically
+  el.style.left=Math.max(4,x)+'px';el.style.top=Math.max(4,y)+'px';
+}
+function showHover(i){
+  const el=$('hv');
+  if(!el||!on.hover||activeTool||typeof i!=='number'||i<0||i>=data.length){hideHover();return;}
+  const sig=i+'|'+data.length+'|'+tf+'|'+['s10','s20','s50','s150','s200','rs','vol','hve'].map(k=>on[k]?1:0).join('');
+  if(sig!==hoverSig||el.style.display==='none'){const html=hoverHtml(i);if(!html){hideHover();return;}el.innerHTML=html;hoverSig=sig;}
+  hoverIdx=i;el.style.display='block';placeHover();
 }
 
 /* ---------- SMA 10 / SMA 20 cross markers (display only; computed from the bars on screen) ---------- */
@@ -1688,12 +1764,14 @@ function start(){
   setType($('ctype').value);   // default chart type = whatever the dropdown has selected (HLC bars)
   if(on.cross){try{IND.cross();}catch(e){}}   // SMA 10/20 cross arrows (chip default ON)
   chart.subscribeAction('onCrosshairChange',c=>{
-    if(!c||c.x==null){legend();return;}
+    if(!c||c.x==null){legend();hideHover();return;}
     let i;
     try{const r=chart.convertFromPixel({x:c.x,y:c.y},{paneId:'candle_pane'});i=r&&r.dataIndex;}catch(e){}
-    legend(typeof i==='number'&&i>=0&&i<data.length?i:undefined);
+    const ok=typeof i==='number'&&i>=0&&i<data.length;
+    legend(ok?i:undefined);showHover(ok?i:-1);
   });
-  $('chart').addEventListener('mouseleave',()=>legend());
+  $('chart').addEventListener('mousemove',e=>{mouseX=e.clientX;mouseY=e.clientY;placeHover();});
+  $('chart').addEventListener('mouseleave',()=>{legend();hideHover();});
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
@@ -1758,13 +1836,14 @@ function setType(v){
 $('ctype').onchange=e=>{setType(e.target.value);savePrefs();};
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-['s10','s20','s50','s150','s200','cross','vol','hve','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
+['s10','s20','s50','s150','s200','cross','vol','hve','hover','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
   on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
   if(on[k]&&(k==='vol'||k==='hve')){                 // switch between plain volume and the milestone version
     const other=k==='vol'?'hve':'vol';
     if(on[other]){on[other]=false;$('t_'+other).classList.remove('on');try{dropInd(other);}catch(e){}}
   }
   savePrefs();
+  if(k==='hover'){if(!on.hover)hideHover();return;}
   if(k==='cross'){try{if(on[k])IND.cross();else dropInd(k);}catch(e){}return;}
   /* --- VCP BOX START (rollback-safe toggle) --- */
   if(k==='vcp'){drawVcp();return;}
