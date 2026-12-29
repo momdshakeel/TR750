@@ -1,15 +1,15 @@
 {
-  "as_of": "2026-12-28",
-  "generated_at": "2026-12-29T03:08:45+05:30",
-  "rated": 732,
-  "liquid": 651,
+  "as_of": "2026-12-29",
+  "generated_at": "2026-12-30T00:30:11+05:30",
+  "rated": 731,
+  "liquid": 644,
   "universe": 750,
-  "prices": 749,
-  "market_cap_known": 732,
+  "prices": 748,
+  "market_cap_known": 731,
   "stale_prices": [
     "BIRET",
     "EMBASSY"
   ],
   "intraday_bar_dropped": false,
-  "seconds": 61
+  "seconds": 71
 }
