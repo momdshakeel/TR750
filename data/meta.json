@@ -1,8 +1,8 @@
 {
-  "as_of": "2026-12-29",
-  "generated_at": "2026-12-30T00:30:11+05:30",
+  "as_of": "2026-12-30",
+  "generated_at": "2026-12-31T00:08:43+05:30",
   "rated": 731,
-  "liquid": 644,
+  "liquid": 647,
   "universe": 750,
   "prices": 748,
   "market_cap_known": 731,
@@ -11,5 +11,5 @@
     "EMBASSY"
   ],
   "intraday_bar_dropped": false,
-  "seconds": 71
+  "seconds": 40
 }
